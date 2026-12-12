@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    printf '%s\n' 'privacy: repository root unavailable' >&2
+    exit 2
+}
+cd "$root" 2>/dev/null || exit 2
+target=target/privacy-hook
+if ! cargo build --offline --quiet --locked --manifest-path tools/privacy/Cargo.toml --target-dir "$target" </dev/null >/dev/null 2>&1; then
+    printf '%s\n' 'privacy: scanner build failed; check Rust and Cargo locally' >&2
+    exit 2
+fi
+scanner="$target/debug/nodecraft-privacy"
+if [ ! -f "$scanner" ]; then
+    scanner="$scanner.exe"
+fi
+if [ ! -x "$scanner" ]; then
+    printf '%s\n' 'privacy: scanner executable unavailable' >&2
+    exit 2
+fi
+exec "$scanner" pre-push "${2:?missing Git push destination}"
