@@ -35,4 +35,4 @@ Record third-party components and any permitted vendored or ported code with app
 
 ## Initial status
 
-Populate this register from actual reviewed additions. Research citations belong in the relevant specification or module and `docs/sources.md`; governance origins belong in PROVENANCE.md. These records do not replace legally required notices.
+Populate this register from actual reviewed additions. Research citations belong directly in the relevant specification, module, roadmap or parity document; governance origins belong in PROVENANCE.md.
