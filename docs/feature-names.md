@@ -8,4 +8,12 @@ Common descriptive and technical terms may be used in accordance with [AGENTS.md
 
 Record new or changed names as dated entries, including the chosen name, reason, relevant sources, checks performed, findings and decision, in accordance with AGENTS.md. Mark unperformed checks as unverified. Unclear names should not ship without a documented decision. Naming checks do not constitute legal trademark clearance.
 
-No individual naming decisions or verification results are recorded yet.
+### 2026-12-12: Point Edit (tool label)
+
+- **Chosen name:** "Point Edit" for the tool that edits curve points and handles. Internal ID `tool.contour_edit`; "contour" kept as a hidden search alias.
+- **Reason:** the working name in the UI brief may match a distinctive feature name in the reference product. "Point Edit" describes the behaviour in our own words.
+- **Checks:** vendor trademark lists, USPTO, EUIPO/TMview and WIPO searches and three common-use examples were **not performed** (unverified). The name is used only in the UI prototype and must not ship before these checks are recorded.
+
+### 2026-12-12: other prototype labels
+
+The prototype also uses Select, Pencil, Eraser, Paint, Tool properties, Layers, Timeline, Exposure sheet, Drawing library, Node graph and the workspace names Drawing, Animation, Rigging, Compositing and Audio. These are treated as ordinary descriptive words; the checks above were **not performed** for them either (unverified).

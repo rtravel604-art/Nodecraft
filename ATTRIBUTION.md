@@ -23,6 +23,8 @@ Record generator and original inputs, or original source/version and acquisition
 
 | Path | Title | Author | Source | Licence |
 |---|---|---|---|---|
+| prototypes/ui-shell/crates/nc_shell/src/icons.rs | Prototype UI icons | Nodecraft contributors | Original vector paths drawn in code on an 18-unit grid; not traced from any product | MIT OR Apache-2.0 |
+| prototypes/ui-shell/crates/nc_shell/src/app.rs (`demo_scene`) | Prototype demonstration scene (hills, sun, bouncing ball, ground line) | Nodecraft contributors | Generated in code from parametric curves | MIT OR Apache-2.0 |
 
 Record original screenshots, demo artwork and documentation assets. Only approved original Nodecraft screenshots with permitted content may be published. Maintain `docs/images/SOURCES.md` when documentation images are introduced.
 
@@ -30,6 +32,9 @@ Record original screenshots, demo artwork and documentation assets. Only approve
 
 | Path or component | Title/version | Author | Source/revision | Licence |
 |---|---|---|---|---|
+| prototypes/ui-shell (crates.io dependency, prototype only) | eframe 0.38.0, egui 0.38.0 | egui contributors | https://github.com/emilk/egui | MIT OR Apache-2.0 |
+| prototypes/ui-shell (crates.io dependency, prototype only) | egui_dock 0.23.0 | egui_dock contributors | https://github.com/anhosh/egui_dock | MIT |
+| prototypes/ui-shell (transitive) | See prototypes/ui-shell/Cargo.lock | Various | crates.io | Pending ADR 0003; full transitive record and licence texts required before any release |
 
 Record third-party components and any permitted vendored or ported code with applicable notices, source revisions and licence texts. Resolve missing or conflicting licence evidence before release. A passing dependency checker alone is not sufficient.
 
