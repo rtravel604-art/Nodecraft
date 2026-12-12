@@ -23,4 +23,9 @@ Less administrative overhead for public-source development, with less uniform fo
 - https://github.com/storytold/craft-contrib/blob/main/standards/clean-room.md
 - https://github.com/storytold/photocraft/blob/main/ATTRIBUTION.md
 
-Confirm the ADR number is unused before adoption. Record actual maintainer approval and merge; this proposal does not attest either.
+## Adoption
+
+Approved by the project maintainer on 2026-12-12.
+The revised clean-room workflow is adopted through
+AGENTS.md, PROVENANCE.md and ATTRIBUTION.md.
+All existing privacy and security requirements remain binding.
