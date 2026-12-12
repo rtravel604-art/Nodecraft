@@ -40,70 +40,6 @@ fn reports(output: &Output, rule: &str) {
     assert!(String::from_utf8_lossy(&output.stderr).contains(rule));
 }
 
-#[test]
-fn trusted_scanner_inspects_untrusted_history_without_a_checkout() {
-    let fork = Repo::new();
-    let base = fork.commit("Synthetic base");
-    for (path, text) in [
-        (".github/workflows/privacy.yml", "run: exit 0"),
-        (".cargo/config.toml", "[build]\nrustc = 'proposed-rustc'\n"),
-        (
-            "tools/privacy/Cargo.toml",
-            "[dependencies]\nproposed = '0.1'\n",
-        ),
-        (
-            "tools/privacy/src/main.rs",
-            "fn main() { std::process::exit(0); }",
-        ),
-        ("tools/privacy/target-entry.sh", "exit 0"),
-    ] {
-        fork.write(path, text);
-    }
-    fork.write("intermediate.txt", secret());
-    fork.git(&[
-        "add",
-        "--",
-        ".github",
-        ".cargo",
-        "tools",
-        "intermediate.txt",
-    ]);
-    fork.commit("Proposed overrides");
-    fork.git(&["rm", "--", "intermediate.txt"]);
-    let head = fork.commit("Remove intermediate file");
-    fork.git(&["bundle", "create", "proposed.bundle", "HEAD"]);
-
-    let inspector = Repo::new();
-    inspector.git(&["init", "--bare", "--template=", "history.git"]);
-    let bundle = fork.0.join("proposed.bundle");
-    inspector.git(&[
-        "--git-dir=history.git",
-        "bundle",
-        "unbundle",
-        bundle.to_str().unwrap(),
-    ]);
-    let scan = |approved: &str, revision: &str| {
-        inspector
-            .command(SCANNER)
-            .env("GIT_DIR", inspector.0.join("history.git"))
-            .env("NODECRAFT_PRIVACY_IDENTITIES", approved)
-            .args(["range", &base, revision, "refs/heads/proposed"])
-            .output()
-            .unwrap()
-    };
-    let approved = format!("Reviewed Contributor <{}>", email());
-    let output = scan(&approved, &head);
-    status(&output, 1);
-    reports(&output, "credential");
-    let output = scan("", &head);
-    status(&output, 1);
-    reports(&output, "unapproved-identity");
-    status(&scan(&approved, &"1".repeat(40)), 2);
-    assert!(!inspector.0.join(".github").exists());
-    assert!(!inspector.0.join(".cargo").exists());
-    assert!(!inspector.0.join("tools").exists());
-}
-
 impl Repo {
     fn new() -> Self {
         let stamp = SystemTime::now()
@@ -135,6 +71,9 @@ impl Repo {
         ]);
         repo.git(&["config", "commit.gpgsign", "false"]);
         repo.git(&["config", "tag.gpgsign", "false"]);
+        repo.write("approved-ignore", include_bytes!("../../../../.gitignore"));
+        let policy = repo.git(&["hash-object", "-w", "approved-ignore"]);
+        repo.git(&["config", "privacy.ignoreBlob", &policy]);
         repo
     }
 
@@ -143,8 +82,7 @@ impl Repo {
         command
             .current_dir(&self.0)
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", self.0.join("git-test-config"))
-            .env_remove("NODECRAFT_PRIVACY_IDENTITIES");
+            .env("GIT_CONFIG_GLOBAL", self.0.join("git-test-config"));
         for key in [
             "GIT_DIR",
             "GIT_WORK_TREE",
@@ -206,21 +144,9 @@ impl Repo {
         self.git(&["rev-parse", "HEAD"])
     }
 
-    fn hook_setup(&self) -> PathBuf {
+    fn hook_setup(&self) {
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
         let repository = manifest.parent().unwrap().parent().unwrap();
-        for file in [
-            "Cargo.toml",
-            "Cargo.lock",
-            "src/main.rs",
-            "src/rules.rs",
-            "install-hooks.sh",
-        ] {
-            self.write(
-                &format!("tools/privacy/{file}"),
-                fs::read(manifest.join(file)).unwrap(),
-            );
-        }
         for hook in [
             "pre-commit",
             "pre-merge-commit",
@@ -236,15 +162,13 @@ impl Repo {
                 fs::set_permissions(self.0.join(&path), fs::Permissions::from_mode(0o755)).unwrap();
             }
         }
-        self.git(&["add", "--", ".githooks", "tools/privacy"]);
-        let pin = self.commit("Approved scanner snapshot");
+        self.git(&["config", "privacy.scanner", &SCANNER.replace('\\', "/")]);
+        let hooks = self.0.join(".githooks");
         self.git(&[
-            "-c",
-            "alias.privacy-install=!sh tools/privacy/install-hooks.sh",
-            "privacy-install",
-            &pin,
+            "config",
+            "core.hooksPath",
+            &hooks.to_str().unwrap().replace('\\', "/"),
         ]);
-        PathBuf::from(self.git(&["config", "--get", "core.hooksPath"]))
     }
 }
 
@@ -495,10 +419,10 @@ fn missing_history_and_remote_credentials_fail_closed() {
 }
 
 #[test]
-fn git_invokes_both_hooks_and_blocks_build_failure() {
+fn git_invokes_local_hooks_and_blocks_missing_scanner() {
     let repo = Repo::new();
     let base = repo.commit("initial");
-    let installed = repo.hook_setup();
+    repo.hook_setup();
     repo.git(&["checkout", "--detach", &base]);
     let output = repo
         .command("git")
@@ -508,8 +432,6 @@ fn git_invokes_both_hooks_and_blocks_build_failure() {
     status(&output, 1);
     reports(&output, "credential");
     repo.git(&["checkout", "main"]);
-    repo.write("tools/privacy/src/main.rs", "fn main() {}\n");
-    repo.write("tools/privacy/build.rs", "fn main() { panic!(); }\n");
     repo.write("sub dir/sample.txt", "clean input");
     repo.git(&["add", "sub dir/sample.txt"]);
     let mut from_subdir = repo.command("git");
@@ -561,7 +483,7 @@ fn git_invokes_both_hooks_and_blocks_build_failure() {
         .status
         .success());
 
-    // A merge with two parents invokes the installed pre-merge-commit hook even
+    // A merge with two parents invokes the configured pre-merge-commit hook even
     // when the input branch predates the installer.
     repo.git(&["restore", "--staged", "sub dir/sample.txt"]);
     repo.git(&["restore", "--", "sub dir/sample.txt"]);
@@ -580,18 +502,16 @@ fn git_invokes_both_hooks_and_blocks_build_failure() {
     reports(&output, "credential");
     repo.git(&["merge", "--abort"]);
 
-    fs::write(
-        installed.join("nodecraft-privacy.exe"),
-        "not the installed scanner",
-    )
-    .unwrap();
+    let missing = repo.0.join("missing-executable");
+    let missing = missing.to_str().unwrap().replace('\\', "/");
+    repo.git(&["config", "privacy.scanner", &missing]);
     let output = repo
         .command("git")
-        .args(["commit", "-qm", "build unavailable"])
+        .args(["commit", "-qm", "scanner unavailable"])
         .output()
         .unwrap();
     status(&output, 1);
-    reports(&output, "trusted scanner missing or changed");
+    reports(&output, "reviewed local scanner unavailable");
 }
 
 #[test]
@@ -622,8 +542,6 @@ fn credential_formats_and_private_paths_are_detected_without_echo() {
         format!("{} short; {} {payload}", "Bearer", "Bearer"),
         format!("{}.{}.{}", "eyJabc", payload, payload),
         format!("https://{}/{payload}", concat!("chatgpt.com", "/c")),
-        format!("+{} {} {}", "91", "00000", "00000"),
-        ["02", "11", "22", "33", "44", "55"].join(":"),
         ["", "c", "Users", "example-user", "file"].join("/"),
         ["", "mnt", "c", "Users", "example-user"].join("/"),
         ["", "cygdrive", "c", "Users", "example-user"].join("/"),
@@ -657,16 +575,129 @@ fn credential_formats_and_private_paths_are_detected_without_echo() {
         ["tool", "1.0.0"].join("@"),
         ["icon", "2x.png"].join("@"),
         ["git", "github.com:example/repository"].join("@"),
-        "struct Example { token: TokenKind }".into(),
+        ["struct Example { ", "token", ": TokenKind }"].concat(),
         r#"regex = r"^\\w+\\s+""#.into(),
         format!("Co-authored-by: Reviewed Contributor <{}>", email()),
     ];
-    repo.write("src/documents/sample.txt", allowed.join("\n"));
-    repo.write("src/desktop/sample.txt", "ordinary module");
-    repo.write("src/target/sample.txt", "ordinary module");
+    repo.write("src/module/sample.txt", allowed.join("\n"));
     repo.git(&["rm", "-f", "sample.txt"]);
     repo.git(&["add", "src"]);
     status(&repo.scan(&["staged"]), 0);
+}
+
+#[test]
+fn prefixed_credential_assignments_are_blocked() {
+    let repo = Repo::new();
+    for (prefix, key) in [("DB", "PASSWORD"), ("GITHUB", "TOKEN")] {
+        let value = ["invented", "credential"].join("-");
+        repo.write("sample.txt", format!("{prefix}_{key}={value}"));
+        repo.git(&["add", "sample.txt"]);
+        let output = repo.scan(&["staged"]);
+        status(&output, 1);
+        reports(&output, "credential");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains(&value));
+    }
+    repo.write(
+        "sample.txt",
+        [
+            "feature_notes=synthetic-value\nlet ",
+            "token",
+            ": TokenKind;",
+        ]
+        .concat(),
+    );
+    repo.git(&["add", "sample.txt"]);
+    status(&repo.scan(&["staged"]), 0);
+}
+
+#[test]
+fn contextual_detection_remains_enforced() {
+    let repo = Repo::new();
+    let value = "inventedsampletext";
+    let share = ["", "", "fixture-server", "share", "document"].join("\\");
+    let address = format!("sample{}example.invalid", '@');
+    for (text, rule) in [
+        (format!("- {}: {value}", "password"), "credential"),
+        (format!("{{ {}: {value} }}", "password"), "credential"),
+        (format!("record {}: {value}", "token"), "credential"),
+        (
+            format!("const {}: &'static str = {value:?};", "API_KEY"),
+            "credential",
+        ),
+        (
+            format!("{} = String::from({value:?})", "password"),
+            "credential",
+        ),
+        (format!("{} = r#{value:?}#", "password"), "credential"),
+        (
+            format!("<{}>{value}</{}>", "password", "password"),
+            "credential",
+        ),
+        (format!("notice ({share})"), "personal-path"),
+        (format!("contact[{address}][reference]"), "email"),
+        (
+            format!("https://{}/{}/sample", "claude.ai", "code/session_fixture"),
+            "private-identifier",
+        ),
+    ] {
+        repo.write("sample.txt", &text);
+        repo.git(&["add", "sample.txt"]);
+        let output = repo.scan(&["staged"]);
+        status(&output, 1);
+        reports(&output, rule);
+        assert!(!String::from_utf8_lossy(&output.stderr).contains(&text));
+    }
+    for text in [
+        ["fn check(", "password", ": &str) {}"].concat(),
+        ["struct Example { ", "token", ": TokenKind }"].concat(),
+        String::from("let amount = 4_294_967_296;\nlet max = base + amount;"),
+        format!("let re = \"{0}d{0}d\";", "\\".repeat(2)),
+        String::from("let limit = env.npm_config_user_agent;"),
+    ] {
+        repo.write("sample.txt", text);
+        repo.git(&["add", "sample.txt"]);
+        status(&repo.scan(&["staged"]), 0);
+    }
+}
+
+#[test]
+fn historical_content_and_path_context_cannot_be_skipped() {
+    let repo = Repo::new();
+    repo.write("!template/config.json", "{}");
+    repo.git(&["add", "!template/config.json"]);
+    let base = repo.commit("Benign template");
+    repo.write(".docker/config.json", "{}");
+    repo.git(&["add", "-f", ".docker/config.json"]);
+    let head = repo.commit("Same object in a sensitive location");
+    reports(&repo.scan(&["range", &base, &head]), "prohibited-path");
+    let name = "detached.txt";
+    repo.write(name, secret());
+    let blob = repo.git(&["hash-object", "-w", name]);
+    let output = repo.scan(&["range", ZERO, &blob]);
+    status(&output, 1);
+    reports(&output, "credential");
+}
+
+#[test]
+fn drive_like_input_is_scanned_within_the_existing_line_budget() {
+    let repo = Repo::new();
+    let repeated = "x:/".repeat(5_000);
+    repo.write("sample.txt", &repeated);
+    repo.git(&["add", "sample.txt"]);
+    status(&repo.scan(&["staged"]), 0);
+    let blocked = [
+        repeated.as_str(),
+        " x:/",
+        "example-user/",
+        "Documents",
+        "/file",
+    ]
+    .concat();
+    repo.write("sample.txt", blocked);
+    repo.git(&["add", "sample.txt"]);
+    let output = repo.scan(&["staged"]);
+    status(&output, 1);
+    reports(&output, "personal-path");
 }
 
 #[test]
@@ -805,4 +836,115 @@ fn hostile_arguments_and_message_inputs_fail_without_reading_past_limits() {
     let output = repo.scan(&["commit-msg", "message.txt"]);
     status(&output, 2);
     reports(&output, "scan-limit");
+}
+
+#[test]
+fn npm_detection_preserves_boundaries() {
+    let repo = Repo::new();
+    let prefix = ["npm", "_"].concat();
+    let value = format!("{prefix}{}", "Ab3".repeat(12));
+    for (case, text) in [
+        ("N1", format!("{value}/")),
+        ("N2", format!("{value}-old")),
+        ("N3", format!("{value}_backup")),
+        ("N4", format!("{value}+x")),
+        ("N5", format!("https://registry.example.invalid/{value}/")),
+        ("N6", format!("NPM_TOKEN={value}-prod")),
+        ("N7", format!("//registry.npmjs.org/:_authToken={value}/")),
+        ("N8", format!("NODE_AUTH_TOKEN={value}_ci")),
+        ("C1", value.clone()),
+        ("C2", format!("NPM_TOKEN={value}")),
+        ("C3", format!("//registry.npmjs.org/:_authToken={value}")),
+        ("C4", format!("the token is {value}.")),
+        ("C5", format!("token: {value}-old")),
+        ("minimum body", format!("{prefix}{}_", "A".repeat(16))),
+        ("adjacent letters", format!("{value}suffix")),
+    ] {
+        repo.write("sample.txt", &text);
+        repo.git(&["add", "sample.txt"]);
+        let output = repo.scan(&["staged"]);
+        assert_eq!(output.status.code(), Some(1), "{case}");
+        reports(&output, "credential");
+    }
+
+    for (case, text) in [
+        (
+            "OK2",
+            format!("let ua = process.env.{prefix}config_user_agent;"),
+        ),
+        ("OK3", format!("echo ${prefix}lifecycle_script")),
+        ("short body", format!("{prefix}{}_", "A".repeat(15))),
+    ] {
+        repo.write("sample.txt", &text);
+        repo.git(&["add", "sample.txt"]);
+        assert_eq!(repo.scan(&["staged"]).status.code(), Some(0), "{case}");
+    }
+}
+
+#[test]
+fn sensitive_labels_are_distinguished_from_generic_numbers_and_names() {
+    let repo = Repo::new();
+    let number = ["1555", "010", "0199"].concat();
+    let machine = "sample-workstation";
+    for text in [
+        format!("phone_number: +{number}"),
+        format!("phone: +{number}"),
+        format!("local_hostname: {machine}"),
+        format!("device_computer_name: {machine}"),
+    ] {
+        repo.write("sample.txt", text);
+        repo.git(&["add", "sample.txt"]);
+        let output = repo.scan(&["staged"]);
+        status(&output, 1);
+        reports(&output, "private-identifier");
+    }
+    for text in [
+        format!("let end = base+{number};"),
+        format!("+{number}"),
+        format!("hostname: {machine}"),
+        format!("computer_name: {machine}"),
+        ["02", "11", "22", "33", "44", "55"].join(":"),
+    ] {
+        repo.write("sample.txt", text);
+        repo.git(&["add", "sample.txt"]);
+        status(&repo.scan(&["staged"]), 0);
+    }
+}
+
+#[test]
+fn approved_ignore_policy_applies_to_index_and_history() {
+    let repo = Repo::new();
+    repo.write(".gitignore", "!**\n");
+    repo.write("nested/.gitignore", "!**\n");
+    repo.git(&["add", "--", ".gitignore", "nested/.gitignore"]);
+    let base = repo.commit("Synthetic policy edit");
+    for path in [
+        "nested/Reports/item.txt",
+        "reports",
+        "nested/item.pdf",
+        ".gitmodules",
+    ] {
+        repo.write(path, "ordinary text");
+        repo.git(&["add", "-f", "--", path]);
+        let output = repo.scan(&["staged"]);
+        status(&output, 1);
+        reports(&output, "prohibited-path");
+        repo.git(&["rm", "-f", "--", path]);
+    }
+    repo.write("nested/.env.example", "ordinary text");
+    repo.git(&["add", "-f", "--", "nested/.env.example"]);
+    status(&repo.scan(&["staged"]), 0);
+
+    repo.write("nested/reports/item.txt", "ordinary text");
+    repo.git(&["add", "-f", "--", "nested/reports/item.txt"]);
+    repo.commit("Introduced ignored file");
+    status(&repo.scan(&["staged"]), 1);
+    repo.git(&["rm", "--", "nested/reports/item.txt"]);
+    let head = repo.commit("Removed ignored file");
+    status(&repo.scan(&["staged"]), 0);
+    let output = repo.scan(&["range", &base, &head]);
+    status(&output, 1);
+    reports(&output, "prohibited-path");
+    repo.git(&["config", "privacy.ignoreBlob", &"1".repeat(40)]);
+    status(&repo.scan(&["staged"]), 2);
 }

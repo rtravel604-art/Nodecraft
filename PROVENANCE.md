@@ -39,4 +39,4 @@ No application implementation or verification is attested by this initial record
 
 ## Repository privacy controls
 
-The scanner and Git integration were independently authored for this project under AGENTS.md section 8. The regression harness generates synthetic examples and disposable Git repositories. The fixture generator is recorded in ATTRIBUTION.md. GitHub administration references appear in docs/privacy.md.
+The scanner and Git integration were independently authored for this project under AGENTS.md section 8. The regression harness generates synthetic examples and disposable Git repositories. The fixture generator is recorded in ATTRIBUTION.md. Local operating instructions appear in docs/privacy.md.

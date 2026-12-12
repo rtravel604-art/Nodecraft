@@ -1,3 +1,4 @@
+mod ignore;
 mod rules;
 
 use std::collections::{BTreeMap, HashSet};
@@ -72,6 +73,7 @@ fn zero(value: &str) -> bool {
 #[derive(Default)]
 struct Scan {
     identities: HashSet<String>,
+    policy_paths: BTreeMap<String, String>,
     findings: BTreeMap<&'static str, usize>,
     blobs: HashSet<String>,
     commits: HashSet<String>,
@@ -166,8 +168,10 @@ impl Scan {
         }
         match std::str::from_utf8(path) {
             Ok(path) if !path.chars().any(char::is_control) => {
-                if rules::prohibited(path) {
-                    self.finding("prohibited-path", Some(oid), None);
+                let key = ignore::path_key(path)?;
+                if !self.policy_paths.contains_key(&key) {
+                    self.retain_path(key.as_bytes())?;
+                    self.policy_paths.insert(key, oid.to_owned());
                 }
                 self.inspect(path, Some(oid));
             }
@@ -470,22 +474,18 @@ fn split_entry(entry: &[u8]) -> Result<(&str, &[u8])> {
 }
 
 fn identities() -> Result<HashSet<String>> {
-    let raw = match env::var("NODECRAFT_PRIVACY_IDENTITIES") {
-        Ok(value) => value,
-        Err(env::VarError::NotPresent) => {
-            // Git config returns status 1 for an absent key; distinguish it from a broken config.
-            let dump = git(&["config", "--local", "--null", "--list"], MAX_OBJECT)?;
-            let mut values = Vec::new();
-            for record in records(&dump)? {
-                let (key, value) = text(record)?.split_once('\n').unwrap_or(("", ""));
-                if key.eq_ignore_ascii_case("privacy.approvedidentity") {
-                    values.push(value);
-                }
-            }
-            values.join("\n")
+    let dump = git(&["config", "--local", "--null", "--list"], MAX_OBJECT)?;
+    let mut values = Vec::new();
+    for record in records(&dump)? {
+        let (key, value) = text(record)?.split_once('\n').unwrap_or(("", ""));
+        if key.eq_ignore_ascii_case("privacy.approvedidentity") {
+            values.push(value);
         }
-        Err(_) => return Err("identity-policy-encoding"),
-    };
+    }
+    if values.is_empty() {
+        return Err("missing-identity-policy");
+    }
+    let raw = values.join("\n");
     if raw.len() > 64 * 1024 {
         return Err("identity-policy-limit");
     }
@@ -511,6 +511,11 @@ fn run(scan: &mut Scan) -> Result<()> {
         .map(|arg| arg.into_string().map_err(|_| "invalid-argument"))
         .collect::<Result<Vec<_>>>()?;
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
+    let policy = if matches!(args.as_slice(), ["commit-msg", _]) {
+        None
+    } else {
+        Some(ignore::approved_policy()?)
+    };
     match args.as_slice() {
         ["staged"] => scan.index(),
         ["commit-msg", path] => scan.commit_message(Path::new(path)),
@@ -562,7 +567,14 @@ fn run(scan: &mut Scan) -> Result<()> {
         _ => Err(
             "usage: staged | commit-msg FILE | pre-push REMOTE | range BEFORE HEAD [REF] | audit",
         ),
+    }?;
+    if let Some(policy) = policy {
+        let paths = std::mem::take(&mut scan.policy_paths);
+        for oid in ignore::prohibited(&policy, &paths)? {
+            scan.finding("prohibited-path", Some(oid), None);
+        }
     }
+    Ok(())
 }
 
 fn main() -> ExitCode {

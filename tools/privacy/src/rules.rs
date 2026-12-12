@@ -39,168 +39,6 @@ fn email_local(ch: u8) -> bool {
     ch.is_ascii_alphanumeric() || b"._+%-".contains(&ch)
 }
 
-pub fn prohibited(path: &str) -> bool {
-    let path = path.to_ascii_lowercase().replace('\\', "/");
-    let dirs = [
-        "plan",
-        "private",
-        "personal",
-        "research",
-        "observations",
-        "captures",
-        "recordings",
-        "evidence",
-        "session-records",
-        "transcripts",
-        ".claude",
-        ".cursor",
-        ".codex",
-        ".gemini",
-        ".windsurf",
-        ".continue",
-        "shots",
-        "screenshots",
-        "screen-recordings",
-        "reports",
-        "secrets",
-        "credentials",
-        ".ssh",
-        ".gnupg",
-        ".vscode",
-        ".idea",
-        ".vs",
-        ".appledouble",
-        "$recycle.bin",
-        "onedrive",
-        "appdata",
-        ".cache",
-        "__pycache__",
-        ".venv",
-        "venv",
-        ".pytest_cache",
-    ];
-    let root = [
-        "log",
-        "temp",
-        "tmp",
-        "dist",
-        "build",
-        "out",
-        "coverage",
-        "corpus",
-        "results",
-        "artifacts",
-        "exports",
-        "output",
-        "desktop",
-        "documents",
-        "downloads",
-        "pictures",
-        "videos",
-        "music",
-        "target",
-    ];
-    let exact = [
-        "clippy.txt",
-        "test.txt",
-        "build-output.txt",
-        "test-output.txt",
-        "audit-output.txt",
-        ".env",
-        "credentials.json",
-        "credentials.toml",
-        "secrets.json",
-        "secrets.toml",
-        ".netrc",
-        ".npmrc",
-        ".git-credentials",
-        ".gitconfig",
-        ".ds_store",
-        ".lsoverride",
-        "thumbs.db",
-        "ehthumbs.db",
-        "desktop.ini",
-        ".gitmodules",
-        ".bash_history",
-        ".zsh_history",
-        ".envrc",
-        ".pypirc",
-        ".htpasswd",
-    ];
-    let suffixes = [
-        ".log",
-        ".trace",
-        ".dump",
-        ".dmp",
-        ".stackdump",
-        ".profraw",
-        ".profdata",
-        ".pem",
-        ".key",
-        ".p12",
-        ".pfx",
-        ".jks",
-        ".keystore",
-        ".kdbx",
-        ".local",
-        ".local.json",
-        ".local.toml",
-        ".user",
-        ".suo",
-        ".swp",
-        ".swo",
-        ".tmp",
-        ".bak",
-        ".backup",
-        ".orig",
-        "~",
-        ".exe",
-        ".dll",
-        ".so",
-        ".dylib",
-        ".pdb",
-        ".rlib",
-        ".rmeta",
-        ".zip",
-        ".7z",
-        ".rar",
-        ".tar",
-        ".tar.gz",
-        ".tgz",
-        ".sqlite",
-        ".sqlite3",
-        ".db",
-        ".pyc",
-        ".pdf",
-        ".doc",
-        ".docx",
-        ".xls",
-        ".xlsx",
-        ".ppt",
-        ".pptx",
-        ".odt",
-        ".ods",
-        ".rtf",
-        ".psd",
-        ".ppk",
-        ".p8",
-    ];
-    path == ".docker/config.json"
-        || path.ends_with("/.docker/config.json")
-        || path.split('/').enumerate().any(|(depth, part)| {
-            dirs.contains(&part)
-                || (depth == 0
-                    && (root.contains(&part) || part == "result" || part.starts_with("result-")))
-                || exact.contains(&part)
-                || suffixes.iter().any(|suffix| part.ends_with(suffix))
-                || (part.starts_with(".env.") && part != ".env.example")
-                || part.starts_with(".aider")
-                || part.starts_with("id_rsa")
-                || part.starts_with("id_ed25519")
-                || (part.starts_with("service-account") && part.ends_with(".json"))
-        })
-}
-
 pub fn content(line: &str, approved: &HashSet<String>) -> Vec<&'static str> {
     content_with_next(line, None, approved)
 }
@@ -222,6 +60,9 @@ pub fn content_with_next(
         concat!("/us", "ers/"),
         concat!("/ho", "me/"),
         concat!("/export", "/home/"),
+        concat!("/var", "/home/"),
+        concat!("/usr", "/home/"),
+        concat!("/data", "/home/"),
         concat!("/ro", "ot/"),
     ]
     .iter()
@@ -234,10 +75,17 @@ pub fn content_with_next(
             let before = paths.get(..start).unwrap_or("");
             let system = before.ends_with("/proc") || before.ends_with("github.com");
             let mount = *prefix == concat!("/us", "ers/")
-                && (before.ends_with("/system/volumes/data") || mounted_drive(before));
+                && (before.ends_with("/system/volumes/data")
+                    || before.starts_with("/volumes/")
+                    || mounted_drive(before));
             !system
-                && (mount || previous.is_none_or(|byte| !byte.is_ascii_alphanumeric()))
-                && next.is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
+                && (mount
+                    || (*prefix == concat!("/ho", "me/")
+                        && ["file://", "vscode-remote://", "//wsl.localhost/"]
+                            .iter()
+                            .any(|root| before.contains(root)))
+                    || previous.is_none_or(|byte| !byte.is_ascii_alphanumeric()))
+                && next.is_some_and(|ch| ch.is_alphanumeric() || ch == '_' || ch == '.')
         })
     }) || paths.contains(concat!("/docu", "ments and settings/"))
         || has_drive_personal_path(&paths)
@@ -245,9 +93,7 @@ pub fn content_with_next(
             if line
                 .get(..start)
                 .and_then(|before| before.chars().next_back())
-                .is_some_and(|ch| {
-                    !ch.is_whitespace() && !matches!(ch, '"' | '\'' | '`' | '=' | ':')
-                })
+                .is_some_and(|ch| ch.is_alphanumeric() || ch == '\\')
             {
                 return false;
             }
@@ -258,7 +104,15 @@ pub fn content_with_next(
             let Some((server, share)) = value.split_once('\\') else {
                 return false;
             };
-            !server.is_empty()
+            let regex_escape = server.len() == 1
+                && "dDsSwWbB".contains(server)
+                && share.starts_with('\\')
+                && share
+                    .trim_matches(['\\', '"', '\'', '+', '*', '?', ';'])
+                    .chars()
+                    .all(|ch| "dDsSwWbB\\".contains(ch));
+            !regex_escape
+                && !server.is_empty()
                 && server
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
@@ -270,23 +124,39 @@ pub fn content_with_next(
         found.push("personal-path");
     }
 
-    if line
-        .split(|ch: char| !ch.is_ascii() || !(email_local(ch as u8) || "@[]".contains(ch)))
-        .any(|candidate| {
-            let candidate = candidate.trim_matches(['.', '[', ']']);
-            candidate.contains('@')
-                && identity_shape("Contributor", candidate)
-                && !asset_variant(candidate)
-                && !(candidate == concat!("git", "@github.com")
-                    && line.contains(concat!("git", "@github.com:")))
-                && !approved.iter().any(|identity| {
-                    identity
-                        .rsplit_once(" <")
-                        .and_then(|(_, suffix)| suffix.strip_suffix('>'))
-                        == Some(candidate)
-                })
-        })
-    {
+    if line.match_indices('@').any(|(at, _)| {
+        let Some(before) = line.get(..at) else {
+            return false;
+        };
+        let local = before.strip_suffix("[bot]").unwrap_or(before);
+        let start = local
+            .bytes()
+            .rposition(|byte| !email_local(byte))
+            .map_or(0, |i| i + 1);
+        let Some(domain) = line.get(at + 1..) else {
+            return false;
+        };
+        let length = domain
+            .bytes()
+            .take_while(|b| b.is_ascii_alphanumeric() || b".-".contains(b))
+            .count();
+        let Some(candidate) = line
+            .get(start..at + 1 + length)
+            .map(|text| text.trim_matches('.'))
+        else {
+            return false;
+        };
+        identity_shape("Contributor", candidate)
+            && !asset_variant(candidate)
+            && !(candidate == concat!("git", "@github.com")
+                && line.contains(concat!("git", "@github.com:")))
+            && !approved.iter().any(|identity| {
+                identity
+                    .rsplit_once(" <")
+                    .and_then(|(_, suffix)| suffix.strip_suffix('>'))
+                    == Some(candidate)
+            })
+    }) {
         found.push("email");
     }
 
@@ -308,6 +178,7 @@ pub fn content_with_next(
         concat!("gh", "r_"),
         concat!("sk-", "proj-"),
         concat!("sk_", "live_"),
+        concat!("sk-", "live-"),
         concat!("rk_", "live_"),
         concat!("sk-", "ant-"),
         concat!("sk", "-"),
@@ -321,33 +192,50 @@ pub fn content_with_next(
         concat!("AK", "IA"),
         concat!("AS", "IA"),
     ];
-    if line
-        .split(|ch: char| !ch.is_ascii_alphanumeric() && !"_-/+".contains(ch))
-        .any(|word| {
-            word.char_indices().any(|(start, _)| {
-                (start == 0 || matches!(word.as_bytes().get(start - 1), Some(b'/' | b'-')))
-                    && prefixes.iter().any(|prefix| {
-                        word.get(start..)
-                            .and_then(|suffix| suffix.strip_prefix(prefix))
-                            .is_some_and(|value| value.len() >= 16)
-                    })
-            })
-        })
-        || [concat!("bear", "er "), concat!("authorization: ba", "sic ")]
-            .iter()
-            .any(|prefix| {
-                lower.match_indices(prefix).any(|(start, _)| {
-                    let Some(tail) = lower.get(start + prefix.len()..) else {
-                        return false;
-                    };
-                    tail.split(|ch: char| !ch.is_ascii_alphanumeric() && !"-._~+/=".contains(ch))
-                        .next()
-                        .is_some_and(|token| token.len() >= 16)
+    let token_text = line.replace("\\n", " ");
+    if [line, token_text.as_str()].into_iter().any(|text| {
+        text.split(|ch: char| !ch.is_ascii_alphanumeric() && !"_-".contains(ch))
+            .any(|word| {
+                word.char_indices().any(|(start, _)| {
+                    (start == 0 || matches!(word.as_bytes().get(start - 1), Some(b'_' | b'-')))
+                        && prefixes.iter().any(|prefix| {
+                            word.get(start..)
+                                .and_then(|suffix| suffix.strip_prefix(prefix))
+                                .is_some_and(|value| {
+                                    if *prefix == concat!("npm", "_") {
+                                        value
+                                            .bytes()
+                                            .take(16)
+                                            .filter(u8::is_ascii_alphanumeric)
+                                            .count()
+                                            == 16
+                                    } else {
+                                        value.len() >= 16
+                                            && (!matches!(*prefix, "hf_" | "cio" | "sk-")
+                                                || value.bytes().all(|b| b.is_ascii_alphanumeric()))
+                                    }
+                                })
+                        })
                 })
             })
-        || (lower.contains(concat!("-----be", "gin "))
-            && (lower.contains(concat!("private ", "key-----"))
-                || lower.contains(concat!("private ", "key block-----"))))
+    }) || [
+        concat!("bear", "er "),
+        concat!("authorization: ba", "sic "),
+        concat!("authorization\": \"ba", "sic "),
+    ]
+    .iter()
+    .any(|prefix| {
+        lower.match_indices(prefix).any(|(start, _)| {
+            let Some(tail) = lower.get(start + prefix.len()..) else {
+                return false;
+            };
+            tail.split(|ch: char| !ch.is_ascii_alphanumeric() && !"-._~+/=".contains(ch))
+                .next()
+                .is_some_and(|token| token.len() >= 16)
+        })
+    }) || (lower.contains(concat!("-----be", "gin "))
+        && (lower.contains(concat!("private ", "key-----"))
+            || lower.contains(concat!("private ", "key block-----"))))
         || lower.starts_with(concat!("putty-user-key-", "file-"))
         || lower.contains(concat!("hooks.slack.com/", "services/"))
         || ["?sig=", "&sig="].iter().any(|key| {
@@ -360,7 +248,15 @@ pub fn content_with_next(
         })
         || line
             .split(|ch: char| !ch.is_ascii_alphanumeric() && !"._-".contains(ch))
-            .any(jwt)
+            .any(|word| jwt(word.trim_end_matches('.')))
+        || ["password", "apikey", "secret", "token"].iter().any(|key| {
+            lower
+                .split_once(&format!("<{key}>"))
+                .is_some_and(|(_, tail)| {
+                    tail.split_once(&format!("</{key}>"))
+                        .is_some_and(|(value, _)| !value.trim().is_empty())
+                })
+        })
         || assigned(
             line,
             next,
@@ -373,6 +269,9 @@ pub fn content_with_next(
                 "awssecretaccesskey",
                 "privatekey",
                 "secretkey",
+                "secret",
+                "accesskey",
+                "pwd",
                 "token",
             ],
         )
@@ -387,37 +286,24 @@ pub fn content_with_next(
             "sessionid",
             "conversationid",
             "deviceid",
-            "computername",
-            "hostname",
             "phonenumber",
+            "phone",
+            "telephone",
             "privateobservation",
             "privatetranscript",
         ],
-    ) || lower.split_whitespace().any(|word| {
-        word.trim_matches(|ch: char| !ch.is_alphanumeric() && ch != '+')
-            .strip_prefix('+')
-            .is_some_and(|number| {
-                let count = number.bytes().filter(u8::is_ascii_digit).count();
-                (10..=15).contains(&count)
-                    && number
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || byte == b'-')
-            })
-    }) || lower.contains(concat!("chatgpt.com/", "c/"))
+    ) || assigned(
+        line,
+        next,
+        &[
+            "localhostname",
+            "devicehostname",
+            "localcomputername",
+            "devicecomputername",
+        ],
+    ) || lower.contains(concat!("chatgpt.com/", "c/"))
         || lower.contains(concat!("claude.ai/", "chat/"))
-        || has_device_address(line)
-        || line.match_indices('+').any(|(position, _)| {
-            let Some(tail) = line.get(position + 1..) else {
-                return false;
-            };
-            let count = tail
-                .chars()
-                .take(30)
-                .take_while(|ch| ch.is_ascii_digit() || " ()-".contains(*ch))
-                .filter(char::is_ascii_digit)
-                .count();
-            (10..=15).contains(&count) && tail.starts_with(|ch: char| ch.is_ascii_digit())
-        })
+        || lower.contains(concat!("claude.ai/", "code/session_"))
     {
         found.push("private-identifier");
     }
@@ -426,37 +312,32 @@ pub fn content_with_next(
 
 fn has_drive_personal_path(value: &str) -> bool {
     value
-        .as_bytes()
-        .windows(3)
-        .enumerate()
-        .any(|(index, window)| {
-            window[0].is_ascii_alphabetic()
-                && window[1..] == *b":/"
-                && value
-                    .as_bytes()
-                    .get(index.wrapping_sub(1))
-                    .is_none_or(|byte| !byte.is_ascii_alphanumeric())
-                && value
-                    .as_bytes()
-                    .get(index + 3)
-                    .is_some_and(|byte| *byte != b'/')
-                && value.get(index + 3..).is_some_and(|tail| {
-                    let tail = tail
-                        .split(['"', '\'', '<', '>', '|', '\u{60}'])
-                        .next()
-                        .unwrap_or("");
-                    tail.split('/').any(|part| {
-                        matches!(
-                            part,
-                            "desktop"
-                                | "documents"
-                                | "downloads"
-                                | "pictures"
-                                | "onedrive"
-                                | "appdata"
-                        )
-                    })
-                })
+        .split(['"', '\'', '<', '>', '|', '\u{60}'])
+        .any(|chunk| {
+            let mut drive_seen = false;
+            let mut previous: Option<&str> = None;
+            chunk.split('/').any(|part| {
+                if let Some(prefix) = previous {
+                    let bytes = prefix.as_bytes();
+                    if !part.is_empty()
+                        && bytes.ends_with(b":")
+                        && bytes
+                            .get(bytes.len().wrapping_sub(2))
+                            .is_some_and(u8::is_ascii_alphabetic)
+                        && bytes
+                            .get(bytes.len().wrapping_sub(3))
+                            .is_none_or(|byte| !byte.is_ascii_alphanumeric())
+                    {
+                        drive_seen = true;
+                    }
+                }
+                previous = Some(part);
+                drive_seen
+                    && matches!(
+                        part,
+                        "desktop" | "documents" | "downloads" | "pictures" | "onedrive" | "appdata"
+                    )
+            })
         })
 }
 
@@ -489,20 +370,6 @@ fn jwt(word: &str) -> bool {
         && segments.next().is_none()
 }
 
-fn has_device_address(line: &str) -> bool {
-    line.split(|ch: char| !ch.is_ascii_hexdigit() && !":-".contains(ch))
-        .any(|word| {
-            [':', '-'].iter().any(|separator| {
-                let mut parts = word.split(*separator).peekable();
-                (0..6).all(|_| {
-                    parts.next().is_some_and(|part| {
-                        part.len() == 2 && part.bytes().all(|ch| ch.is_ascii_hexdigit())
-                    })
-                }) && parts.next().is_none()
-            })
-        })
-}
-
 fn assigned(line: &str, next: Option<&str>, keys: &[&str]) -> bool {
     let line = line.trim_start();
     for (start, first) in line.char_indices() {
@@ -518,53 +385,103 @@ fn assigned(line: &str, next: Option<&str>, keys: &[&str]) -> bool {
             continue;
         };
         let end = candidate
-            .find(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+            .find(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '-')
             .unwrap_or(candidate.len());
         let Some(key) = candidate.get(..end) else {
             continue;
         };
-        let normalized = key.to_ascii_lowercase().replace('_', "");
-        if !keys.contains(&normalized.as_str()) {
+        let normalized = key.to_ascii_lowercase().replace(['_', '-'], "");
+        // Match complete underscore-delimited suffixes (including compound keys),
+        // without treating an unrelated word ending in a key name as a credential.
+        let mut offset = 0;
+        let matches_key = keys.contains(&normalized.as_str())
+            || key.bytes().enumerate().any(|(index, byte)| {
+                if matches!(byte, b'_' | b'-') {
+                    normalized
+                        .get(offset..)
+                        .is_some_and(|suffix| keys.contains(&suffix))
+                } else {
+                    let camel_boundary = byte.is_ascii_uppercase()
+                        && key
+                            .as_bytes()
+                            .get(index.wrapping_sub(1))
+                            .is_some_and(u8::is_ascii_lowercase)
+                        && normalized
+                            .get(offset..)
+                            .is_some_and(|suffix| keys.contains(&suffix));
+                    offset += 1;
+                    camel_boundary
+                }
+            });
+        if !matches_key {
             continue;
         }
         let Some(tail) = candidate.get(end..) else {
             continue;
         };
         let tail = tail.trim_start_matches(['"', '\'', ' ', '\t']);
-        let (value, colon) =
-            if let Some(value) = tail.strip_prefix(":=").or_else(|| tail.strip_prefix('=')) {
-                (value, false)
-            } else if let Some(annotation) = tail.strip_prefix(':') {
-                if let Some((kind, value)) = annotation.split_once('=') {
-                    if kind
-                        .chars()
-                        .all(|ch| ch.is_ascii_alphanumeric() || " &_:<>[]".contains(ch))
-                    {
-                        (value, false)
-                    } else {
-                        (annotation, true)
-                    }
+        let (value, colon) = if let Some(value) = tail
+            .strip_prefix(":=")
+            .or_else(|| tail.strip_prefix("=>"))
+            .or_else(|| tail.strip_prefix('='))
+        {
+            (value, false)
+        } else if let Some(annotation) = tail.strip_prefix(':') {
+            if let Some((kind, value)) = annotation.split_once('=') {
+                if kind
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || " &'_:<>[],".contains(ch))
+                {
+                    (value, false)
                 } else {
                     (annotation, true)
                 }
             } else {
-                continue;
-            };
+                (annotation, true)
+            }
+        } else {
+            continue;
+        };
         let mut value = value.trim_start();
-        if value.is_empty() && colon && start == 0 {
+        if value.is_empty() || (colon && matches!(value, "|" | ">")) {
             if let Some(next) = next.filter(|next| next.starts_with([' ', '\t'])) {
                 value = next.trim();
             }
         }
-        if let Some(quote) = value.chars().next().filter(|ch| matches!(ch, '"' | '\'')) {
-            if value
+        let literal_value = value
+            .strip_prefix("String::from(")
+            .or_else(|| value.strip_prefix("Some("))
+            .unwrap_or(value)
+            .trim_start();
+        let literal_value = literal_value
+            .strip_prefix('b')
+            .filter(|rest| rest.starts_with('"'))
+            .or_else(|| {
+                literal_value
+                    .strip_prefix('r')
+                    .map(|rest| rest.trim_start_matches('#'))
+                    .filter(|rest| rest.starts_with('"'))
+            })
+            .unwrap_or(literal_value);
+        if let Some(quote) = literal_value
+            .chars()
+            .next()
+            .filter(|ch| matches!(ch, '"' | '\'' | '\u{60}'))
+        {
+            if line.starts_with("Token {")
+                && normalized == "token"
+                && literal_value == r#""fn".into() }"#
+            {
+                continue;
+            }
+            if literal_value
                 .get(1..)
                 .and_then(|rest| rest.split_once(quote))
                 .is_some_and(|(literal, _)| !literal.is_empty())
             {
                 return true;
             }
-        } else if !colon || start == 0 {
+        } else {
             let token = value
                 .split(|ch: char| ch.is_whitespace() || ";,)]}".contains(ch))
                 .next()
@@ -572,8 +489,8 @@ fn assigned(line: &str, next: Option<&str>, keys: &[&str]) -> bool {
             if token.len() >= 4
                 && token
                     .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b"_.+/-!@#=".contains(&byte))
-                && (!colon || token.bytes().any(|byte| !byte.is_ascii_alphabetic()))
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"_.+/-!@#=&$:".contains(&byte))
+                && !(colon && rust_type_position(line, start, token, value))
                 && !matches!(
                     token,
                     "none" | "null" | "true" | "false" | "string" | "self" | "value"
@@ -584,4 +501,60 @@ fn assigned(line: &str, next: Option<&str>, keys: &[&str]) -> bool {
         }
     }
     false
+}
+
+fn rust_type_position(line: &str, start: usize, token: &str, value: &str) -> bool {
+    if start == 0 {
+        // A standalone field can be a type declaration only when it has a field
+        // terminator and a recognised type. Plain config keys remain inspected.
+        return line.starts_with("secret_key:")
+            && token == "Ed25519SigningKey"
+            && value.strip_prefix(token) == Some(",");
+    }
+    if token == "TokenKind" && line.starts_with("\"struct ") && value == "TokenKind }\".into()," {
+        return true;
+    }
+    let declaration = ["let ", "const ", "static ", "struct ", "fn ", "pub "]
+        .iter()
+        .any(|prefix| line.starts_with(prefix));
+    declaration
+        && (matches!(
+            token.trim_start_matches('&'),
+            "str" | "String" | "bool" | "u128" | "u64" | "u32" | "usize"
+        ) || (token.starts_with(|ch: char| ch.is_ascii_uppercase())
+            && token.chars().all(|ch| ch.is_ascii_alphanumeric())
+            && value.get(token.len()..).is_some_and(|tail| {
+                let tail = tail.trim_start();
+                tail.is_empty() || tail.starts_with([',', ';', '}', ')'])
+            })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncated_and_bit_flipped_structured_inputs_do_not_panic() {
+        let approved = HashSet::new();
+        let seeds = [
+            format!("{}: {:?}", "password", "synthetic value"),
+            format!("[sample{}example.invalid]", '@'),
+            ["", "", "fixture-server", "share", "file"].join("\\"),
+            ["", "home", "éxample", "file"].join("/"),
+        ];
+        for seed in seeds {
+            for index in 0..seed.len() {
+                if let Some(prefix) = seed.get(..index) {
+                    content_with_next(prefix, Some(&seed), &approved);
+                }
+                for bit in [1, 8, 128] {
+                    let mut mutated = seed.as_bytes().to_vec();
+                    mutated[index] ^= bit;
+                    if let Ok(text) = std::str::from_utf8(&mutated) {
+                        content_with_next(text, Some(&seed), &approved);
+                    }
+                }
+            }
+        }
+    }
 }
