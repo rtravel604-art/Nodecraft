@@ -36,3 +36,7 @@ Record known process deviations and unresolved findings accurately, with safe re
 ## Initial status
 
 No application implementation or verification is attested by this initial record. Governance adoption and operational privacy controls must be established before application implementation as required by AGENTS.md.
+
+## Repository privacy controls
+
+The scanner and Git integration were independently authored for this project under AGENTS.md section 8. The regression harness generates synthetic examples and disposable Git repositories. The fixture generator is recorded in ATTRIBUTION.md. GitHub administration references appear in docs/privacy.md.

@@ -1,0 +1,46 @@
+name: Privacy scanner tests
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Unprivileged privacy scanner tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch proposed source for tests
+        if: github.event.deleted != true
+        shell: bash
+        env:
+          FETCH_TOKEN: ${{ github.token }}
+          TEST_HEAD: ${{ github.event.pull_request.head.sha || github.event.after }}
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_LFS_SKIP_SMUDGE: '1'
+        run: |
+          if ! (
+            [[ "$TEST_HEAD" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            git init --quiet --template= || exit 1
+            auth=$(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w 0) || exit 1
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+              GIT_CONFIG_VALUE_0="Authorization: Basic $auth" \
+              git fetch --quiet --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$TEST_HEAD" || exit 1
+            unset auth FETCH_TOKEN
+            git checkout --quiet --detach "$TEST_HEAD"
+          ) >/dev/null 2>&1; then
+            printf '%s\n' 'Could not fetch the exact test revision.' >&2
+            exit 1
+          fi
+      - name: Build and test proposed privacy scanner
+        if: github.event.deleted != true
+        shell: bash
+        run: |
+          if ! cargo test --offline --locked --manifest-path tools/privacy/Cargo.toml >/dev/null 2>&1 ||
+             ! cargo build --offline --locked --manifest-path tools/privacy/Cargo.toml >/dev/null 2>&1; then
+            printf '%s\n' 'Privacy scanner build or regression tests failed. Reproduce locally.' >&2
+            exit 1
+          fi

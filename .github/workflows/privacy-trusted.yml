@@ -1,0 +1,166 @@
+name: Trusted repository privacy
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  inspect:
+    name: Inspect privacy with the trusted scanner
+    if: github.repository == 'rtravel604-art/Nodecraft' && github.repository_id == '1493501879' && github.ref == 'refs/heads/main' && github.workflow_ref == 'rtravel604-art/Nodecraft/.github/workflows/privacy-trusted.yml@refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: nodecraft-privacy-trusted
+    permissions:
+      contents: read
+    outputs:
+      head: ${{ steps.history.outputs.head }}
+    steps:
+      - name: Fetch and validate Git objects
+        id: history
+        shell: bash
+        env:
+          FETCH_TOKEN: ${{ github.token }}
+          TRUSTED_REVISION: ${{ vars.NODECRAFT_TRUSTED_SCANNER_SHA }}
+          TRUSTED_WORKFLOW_BLOB: ${{ vars.NODECRAFT_TRUSTED_WORKFLOW_BLOB }}
+          WORKFLOW_REVISION: ${{ github.workflow_sha }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          if ! (
+            repo_url=https://github.com/rtravel604-art/Nodecraft.git
+            sha_pattern='^[0-9a-f]{40}$'
+            zero=0000000000000000000000000000000000000000
+            [[ "$TRUSTED_REVISION" =~ $sha_pattern && "$WORKFLOW_REVISION" =~ $sha_pattern &&
+               "$TRUSTED_WORKFLOW_BLOB" =~ $sha_pattern ]] || exit 1
+            jq -e '.repository.id == 1493501879 and .repository.full_name == "rtravel604-art/Nodecraft"' \
+              "$GITHUB_EVENT_PATH" >/dev/null || exit 1
+
+            case "$GITHUB_EVENT_NAME" in
+              pull_request_target)
+                jq -e '(.action == "opened" or .action == "synchronize" or .action == "reopened" or .action == "edited")
+                  and .pull_request.base.repo.id == 1493501879
+                  and .pull_request.base.repo.full_name == "rtravel604-art/Nodecraft"
+                  and .pull_request.base.ref == "main"
+                  and (.pull_request.head.repo.id | type == "number")
+                  and (.number == .pull_request.number)' "$GITHUB_EVENT_PATH" >/dev/null || exit 1
+                number=$(jq -er '.number' "$GITHUB_EVENT_PATH") || exit 1
+                [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 1
+                base=$(jq -er '.pull_request.base.sha' "$GITHUB_EVENT_PATH") || exit 1
+                head=$(jq -er '.pull_request.head.sha' "$GITHUB_EVENT_PATH") || exit 1
+                ref=$(jq -er '.pull_request.head.ref' "$GITHUB_EVENT_PATH") || exit 1
+                ref="refs/heads/$ref"
+                ;;
+              push)
+                jq -e '.ref == "refs/heads/main" and .deleted == false and .forced == false' \
+                  "$GITHUB_EVENT_PATH" >/dev/null || exit 1
+                base=$(jq -er '.before' "$GITHUB_EVENT_PATH") || exit 1
+                head=$(jq -er '.after' "$GITHUB_EVENT_PATH") || exit 1
+                [[ "$head" == "$GITHUB_SHA" ]] || exit 1
+                ref=refs/heads/main
+                ;;
+              *) exit 1 ;;
+            esac
+
+            [[ "$base" =~ $sha_pattern && "$head" =~ $sha_pattern &&
+               "$base" != "$zero" && "$head" != "$zero" && "$base" != "$head" ]] || exit 1
+            git check-ref-format "$ref" || exit 1
+
+            history="$RUNNER_TEMP/nodecraft-privacy-history.git"
+            trusted="$RUNNER_TEMP/nodecraft-privacy-source.git"
+            source="$RUNNER_TEMP/nodecraft-privacy-source"
+            git init --quiet --bare --template= "$history" || exit 1
+            git init --quiet --bare --template= "$trusted" || exit 1
+            auth=$(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w 0) || exit 1
+            fetch() {
+              local store=$1
+              shift
+              GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+                GIT_CONFIG_VALUE_0="Authorization: Basic $auth" \
+                git --git-dir="$store" -c fetch.fsckObjects=true fetch --quiet --no-tags "$repo_url" "$@"
+            }
+
+            fetch "$trusted" "$TRUSTED_REVISION" "$WORKFLOW_REVISION" || exit 1
+            [[ "$(git --git-dir="$trusted" cat-file -t "$TRUSTED_REVISION")" == commit ]] || exit 1
+            workflow_blob=$(git --git-dir="$trusted" rev-parse --verify \
+              "$WORKFLOW_REVISION:.github/workflows/privacy-trusted.yml") || exit 1
+            [[ "$workflow_blob" == "$TRUSTED_WORKFLOW_BLOB" ]] || exit 1
+            mkdir "$source" || exit 1
+            git --git-dir="$trusted" archive -o "$RUNNER_TEMP/nodecraft-source.tar" \
+              "$TRUSTED_REVISION" tools/privacy || exit 1
+            tar -xf "$RUNNER_TEMP/nodecraft-source.tar" -C "$source" || exit 1
+
+            fetch "$history" "$base" || exit 1
+            if [[ "$GITHUB_EVENT_NAME" == pull_request_target ]]; then
+              fetch "$history" "refs/pull/$number/head:refs/nodecraft/proposed" || exit 1
+              [[ "$(git --git-dir="$history" rev-parse --verify refs/nodecraft/proposed)" == "$head" ]] || exit 1
+            else
+              fetch "$history" "$head" || exit 1
+            fi
+            [[ "$(git --git-dir="$history" cat-file -t "$base")" == commit &&
+               "$(git --git-dir="$history" cat-file -t "$head")" == commit ]] || exit 1
+            git --git-dir="$history" merge-base --is-ancestor "$base" "$head" || exit 1
+            printf 'base=%s\nhead=%s\nref=%s\n' "$base" "$head" "$ref" >> "$GITHUB_OUTPUT"
+          ) >/dev/null 2>&1; then
+            printf '%s\n' 'Trusted privacy could not validate the revision or comparison history.' >&2
+            exit 1
+          fi
+
+      - name: Build the pinned scanner
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/nodecraft-privacy-source"
+          if ! cargo build --offline --locked --manifest-path tools/privacy/Cargo.toml >/dev/null 2>&1; then
+            printf '%s\n' 'The independently approved scanner could not be built.' >&2
+            exit 1
+          fi
+
+      - name: Verify introduced history
+        shell: bash
+        env:
+          NODECRAFT_PRIVACY_IDENTITIES: ${{ secrets.NODECRAFT_PRIVACY_IDENTITIES }}
+          SCAN_BASE: ${{ steps.history.outputs.base }}
+          SCAN_HEAD: ${{ steps.history.outputs.head }}
+          SCAN_REF: ${{ steps.history.outputs.ref }}
+        run: |
+          if [[ -z "${NODECRAFT_PRIVACY_IDENTITIES//[[:space:]]/}" ]]; then
+            printf '%s\n' 'Trusted privacy identity configuration is missing or empty.' >&2
+            exit 1
+          fi
+          cd "$RUNNER_TEMP"
+          GIT_DIR="$RUNNER_TEMP/nodecraft-privacy-history.git" \
+            "$RUNNER_TEMP/nodecraft-privacy-source/tools/privacy/target/debug/nodecraft-privacy" \
+            range "$SCAN_BASE" "$SCAN_HEAD" "$SCAN_REF"
+
+  report:
+    name: Report trusted privacy on the inspected commit
+    if: always() && needs.inspect.outputs.head != ''
+    needs: inspect
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Publish the exact revision status
+        shell: bash
+        env:
+          STATUS_TOKEN: ${{ github.token }}
+          SCAN_HEAD: ${{ needs.inspect.outputs.head }}
+          SCAN_RESULT: ${{ needs.inspect.result }}
+        run: |
+          [[ "$SCAN_HEAD" =~ ^[0-9a-f]{40}$ && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]] || exit 1
+          state=failure
+          if [[ "$SCAN_RESULT" == success ]]; then state=success; fi
+          target="https://github.com/rtravel604-art/Nodecraft/actions/runs/$GITHUB_RUN_ID"
+          jq -n --arg state "$state" --arg target "$target" \
+            '{state: $state, context: "Privacy verification", target_url: $target,
+              description: "Trusted scan of the exact Git revision"}' |
+            curl --fail --silent --output /dev/null --request POST \
+              --header "Authorization: Bearer $STATUS_TOKEN" \
+              --header 'Accept: application/vnd.github+json' \
+              --header 'Content-Type: application/json' --data-binary @- \
+              "https://api.github.com/repos/rtravel604-art/Nodecraft/statuses/$SCAN_HEAD"
