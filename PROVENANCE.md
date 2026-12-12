@@ -21,7 +21,7 @@ Record other governance origins, applicable licence and notice obligations, revi
 
 Use only sources permitted by AGENTS.md and the [Craft clean-room standard](https://github.com/storytold/craft-contrib/blob/main/standards/clean-room.md). Public-source-only research and implementation may share a session. An agent operating a proprietary reference app must only write behaviour specifications; a separate implementer must not operate that app or inspect its installation. Private captures remain subject to AGENTS.md section 2.9. Proprietary output measurements require the applicable merged ADR before work begins.
 
-Cite sources where used and index public research in `docs/sources.md` with title, exact public URL, edition/version if known, access date, section and supported fact. Distinguish vendor claims, observations, assumptions and verified results. Record transferred research and specifications with their original revision, eligibility review and limitations; do not represent old research as newly consulted.
+Cite relevant public sources directly in the documentation, specifications or architectural decision records where they are used. Describe reference application behaviour in independently written language. A separate centralized public research register is not required.
 
 Formal specifications and review should be used where complexity or risk warrants them. For formal handoffs, record the specification revision and actual handoff evidence where practical in the relevant PR, specification or provenance record. A central per-feature register is not mandatory. Keep evidence of required role separation privately; separate PRs alone do not prove separate sessions. Do not invent evidence or treat missing evidence as verified.
 
