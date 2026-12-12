@@ -47,6 +47,14 @@ credentials/
 .env
 .env.*
 !.env.example
+.envrc
+.bash_history
+.zsh_history
+.pypirc
+.htpasswd
+**/.docker/config.json
+*.ppk
+*.p8
 *.pem
 *.key
 *.p12

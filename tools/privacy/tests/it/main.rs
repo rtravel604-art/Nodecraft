@@ -206,16 +206,28 @@ impl Repo {
         self.git(&["rev-parse", "HEAD"])
     }
 
-    fn hook_setup(&self) {
+    fn hook_setup(&self) -> PathBuf {
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
         let repository = manifest.parent().unwrap().parent().unwrap();
-        for file in ["Cargo.toml", "Cargo.lock", "src/main.rs", "src/rules.rs"] {
+        for file in [
+            "Cargo.toml",
+            "Cargo.lock",
+            "src/main.rs",
+            "src/rules.rs",
+            "install-hooks.sh",
+        ] {
             self.write(
                 &format!("tools/privacy/{file}"),
                 fs::read(manifest.join(file)).unwrap(),
             );
         }
-        for hook in ["pre-commit", "pre-push"] {
+        for hook in [
+            "pre-commit",
+            "pre-merge-commit",
+            "commit-msg",
+            "pre-push",
+            "privacy-dispatch",
+        ] {
             let path = format!(".githooks/{hook}");
             self.write(&path, fs::read(repository.join(&path)).unwrap());
             #[cfg(unix)]
@@ -224,7 +236,15 @@ impl Repo {
                 fs::set_permissions(self.0.join(&path), fs::Permissions::from_mode(0o755)).unwrap();
             }
         }
-        self.git(&["config", "core.hooksPath", ".githooks"]);
+        self.git(&["add", "--", ".githooks", "tools/privacy"]);
+        let pin = self.commit("Approved scanner snapshot");
+        self.git(&[
+            "-c",
+            "alias.privacy-install=!sh tools/privacy/install-hooks.sh",
+            "privacy-install",
+            &pin,
+        ]);
+        PathBuf::from(self.git(&["config", "--get", "core.hooksPath"]))
     }
 }
 
@@ -478,7 +498,18 @@ fn missing_history_and_remote_credentials_fail_closed() {
 fn git_invokes_both_hooks_and_blocks_build_failure() {
     let repo = Repo::new();
     let base = repo.commit("initial");
-    repo.hook_setup();
+    let installed = repo.hook_setup();
+    repo.git(&["checkout", "--detach", &base]);
+    let output = repo
+        .command("git")
+        .args(["commit", "--allow-empty", "-qm", &secret()])
+        .output()
+        .unwrap();
+    status(&output, 1);
+    reports(&output, "credential");
+    repo.git(&["checkout", "main"]);
+    repo.write("tools/privacy/src/main.rs", "fn main() {}\n");
+    repo.write("tools/privacy/build.rs", "fn main() { panic!(); }\n");
     repo.write("sub dir/sample.txt", "clean input");
     repo.git(&["add", "sub dir/sample.txt"]);
     let mut from_subdir = repo.command("git");
@@ -530,12 +561,248 @@ fn git_invokes_both_hooks_and_blocks_build_failure() {
         .status
         .success());
 
-    fs::remove_file(repo.0.join("tools/privacy/Cargo.toml")).unwrap();
+    // A merge with two parents invokes the installed pre-merge-commit hook even
+    // when the input branch predates the installer.
+    repo.git(&["restore", "--staged", "sub dir/sample.txt"]);
+    repo.git(&["restore", "--", "sub dir/sample.txt"]);
+    repo.write("merge probe.txt", secret());
+    repo.git(&["add", "merge probe.txt"]);
+    let tree = repo.git(&["write-tree"]);
+    let incoming = repo.git(&["commit-tree", &tree, "-p", &base, "-m", "incoming fixture"]);
+    repo.git(&["restore", "--staged", "merge probe.txt"]);
+    fs::remove_file(repo.0.join("merge probe.txt")).unwrap();
+    let output = repo
+        .command("git")
+        .args(["merge", "--no-ff", "--no-edit", &incoming])
+        .output()
+        .unwrap();
+    status(&output, 1);
+    reports(&output, "credential");
+    repo.git(&["merge", "--abort"]);
+
+    fs::write(
+        installed.join("nodecraft-privacy.exe"),
+        "not the installed scanner",
+    )
+    .unwrap();
     let output = repo
         .command("git")
         .args(["commit", "-qm", "build unavailable"])
         .output()
         .unwrap();
     status(&output, 1);
-    reports(&output, "scanner build failed");
+    reports(&output, "trusted scanner missing or changed");
+}
+
+#[test]
+fn credential_formats_and_private_paths_are_detected_without_echo() {
+    let repo = Repo::new();
+    let payload = "A".repeat(24);
+    let forbidden = [
+        format!("{} = {:?}", "password", "example@#long"),
+        format!("const {}: &str = {:?};", "API_KEY", "synthetic value"),
+        format!("let {}: String = {:?};", "password", "synthetic value"),
+        format!("{} = {payload}==", "SECRET_KEY"),
+        format!("{} := {:?}", "clientSecret", "synthetic value"),
+        format!("{}:\n  {:?}", "accessToken", "synthetic value"),
+        ["-----BEGIN", "PGP PRIVATE KEY BLOCK-----"].join(" "),
+        ["PuTTY", "User-Key-File-3: ssh-ed25519"].join("-"),
+        format!("{}{}{}", "Authorization:", " Basic ", payload),
+        format!(
+            "{}/{payload}",
+            concat!("https://hooks.slack.com", "/services")
+        ),
+        format!(
+            "https://example.invalid/path{}{}",
+            "?sig",
+            format_args!("={payload}")
+        ),
+        format!("word/{}", secret()),
+        format!("word-{}", secret()),
+        format!("{} short; {} {payload}", "Bearer", "Bearer"),
+        format!("{}.{}.{}", "eyJabc", payload, payload),
+        format!("https://{}/{payload}", concat!("chatgpt.com", "/c")),
+        format!("+{} {} {}", "91", "00000", "00000"),
+        ["02", "11", "22", "33", "44", "55"].join(":"),
+        ["", "c", "Users", "example-user", "file"].join("/"),
+        ["", "mnt", "c", "Users", "example-user"].join("/"),
+        ["", "cygdrive", "c", "Users", "example-user"].join("/"),
+        ["", "System", "Volumes", "Data", "Users", "example-user"].join("/"),
+        ["", "home", "example-user"].join("\\/"),
+        ["", "home", "éxample-user"].join("/"),
+        ["", "root", "example-user"].join("/"),
+    ];
+    let prefixes = [
+        concat!("sk-", "ant-"),
+        concat!("sk", "-"),
+        concat!("sk_", "live_"),
+        concat!("g", "lpat-"),
+        concat!("npm", "_"),
+        concat!("ci", "o"),
+        concat!("hf", "_"),
+        concat!("xox", "p-"),
+    ];
+    for value in forbidden
+        .into_iter()
+        .chain(prefixes.map(|prefix| format!("{prefix}{payload}")))
+    {
+        repo.write("sample.txt", &value);
+        repo.git(&["add", "sample.txt"]);
+        let result = repo.scan(&["staged"]);
+        status(&result, 1);
+        assert!(!String::from_utf8_lossy(&result.stderr).contains(value.trim()));
+    }
+    let allowed = [
+        ["actions/checkout", "v4.1.1"].join("@"),
+        ["tool", "1.0.0"].join("@"),
+        ["icon", "2x.png"].join("@"),
+        ["git", "github.com:example/repository"].join("@"),
+        "struct Example { token: TokenKind }".into(),
+        r#"regex = r"^\\w+\\s+""#.into(),
+        format!("Co-authored-by: Reviewed Contributor <{}>", email()),
+    ];
+    repo.write("src/documents/sample.txt", allowed.join("\n"));
+    repo.write("src/desktop/sample.txt", "ordinary module");
+    repo.write("src/target/sample.txt", "ordinary module");
+    repo.git(&["rm", "-f", "sample.txt"]);
+    repo.git(&["add", "src"]);
+    status(&repo.scan(&["staged"]), 0);
+}
+
+#[test]
+fn exact_bot_identity_and_forbidden_file_shapes() {
+    let repo = Repo::new();
+    let bot_email = format!("123+example[bot]{}users.noreply.github.com", '@');
+    repo.git(&["config", "user.email", &bot_email]);
+    status(&repo.scan(&["staged"]), 1);
+    let identity = format!("Reviewed Contributor <{bot_email}>");
+    repo.git(&["config", "--add", "privacy.approvedIdentity", &identity]);
+    status(&repo.scan(&["staged"]), 0);
+    let head = repo.commit("Approved bot fixture");
+    status(&repo.scan(&["range", ZERO, &head]), 0);
+    for path in [
+        ".bash_history",
+        ".zsh_history",
+        ".envrc",
+        ".docker/config.json",
+        ".pypirc",
+        ".htpasswd",
+        "fixture.ppk",
+        "fixture.p8",
+    ] {
+        repo.write(path, "invented fixture");
+        repo.git(&["add", "-f", "--", path]);
+        let output = repo.scan(&["staged"]);
+        status(&output, 1);
+        reports(&output, "prohibited-path");
+        repo.git(&["rm", "--cached", "--", path]);
+    }
+}
+
+#[test]
+fn special_git_entries_and_history_overrides_fail_closed() {
+    let repo = Repo::new();
+    let clean = repo.commit("Trusted base");
+    repo.write("example", "clean fixture");
+    let blob = repo.git(&["hash-object", "-w", "example"]);
+    repo.git(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        &format!("120000,{blob},sym"),
+    ]);
+    let output = repo.scan(&["staged"]);
+    status(&output, 1);
+    reports(&output, "symlink");
+    repo.git(&["update-index", "--force-remove", "sym"]);
+    repo.git(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        &format!("160000,{clean},module"),
+    ]);
+    let output = repo.scan(&["staged"]);
+    status(&output, 1);
+    reports(&output, "submodule");
+    repo.git(&["update-index", "--force-remove", "module"]);
+    repo.write("example", secret());
+    repo.git(&["add", "example"]);
+    let bad = repo.commit("Untrusted fixture");
+    repo.git(&["replace", &bad, &clean]);
+    let output = repo.scan(&["range", ZERO, &bad]);
+    status(&output, 1);
+    reports(&output, "credential");
+    repo.write(".git/info/grafts", format!("{bad}\n"));
+    let output = repo.scan(&["range", ZERO, &bad]);
+    status(&output, 2);
+    reports(&output, "git-grafts-present-or-unreadable");
+}
+
+fn import_history(repo: &Repo, commits: usize, files: usize) -> String {
+    let mut child = repo
+        .command("git")
+        .args(["fast-import", "--quiet"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for index in 0..commits {
+        writeln!(
+            input,
+            "commit refs/heads/scale\ncommitter Reviewed Contributor <{}> {} +0000\ndata 1\nx",
+            email(),
+            1_700_000_000 + index
+        )
+        .unwrap();
+        if index == 0 {
+            for file in 0..files {
+                writeln!(input, "M 100644 inline fixtures/item-{file}\ndata 1\nx").unwrap();
+            }
+        }
+        let marker = index.to_string();
+        writeln!(
+            input,
+            "M 100644 inline marker\ndata {}\n{marker}\n",
+            marker.len()
+        )
+        .unwrap();
+    }
+    drop(input);
+    assert!(child.wait().unwrap().success());
+    repo.git(&["rev-parse", "refs/heads/scale"])
+}
+
+#[test]
+fn deduplicates_unchanged_subtrees_without_disabling_history_limit() {
+    let repo = Repo::new();
+    let head = import_history(&repo, 101, 1000);
+    status(&repo.scan(&["range", ZERO, &head]), 0);
+    let limit_repo = Repo::new();
+    let too_many = import_history(&limit_repo, 10_001, 0);
+    let output = limit_repo.scan(&["range", ZERO, &too_many]);
+    status(&output, 2);
+    reports(&output, "scan-history-budget");
+}
+
+#[test]
+fn hostile_arguments_and_message_inputs_fail_without_reading_past_limits() {
+    let repo = Repo::new();
+    let head = repo.commit("Synthetic base");
+    for line in [
+        format!("refs/heads/main short refs/heads/main {ZERO}\n"),
+        format!("refs/heads/main {head} invalid-ref {ZERO}\n"),
+        format!("refs/heads/main {head} refs/heads/main {ZERO} extra\n"),
+        "invented malformed pre-push record\n".into(),
+    ] {
+        status(&repo.push_input("origin", &line), 2);
+    }
+    status(&repo.scan(&["commit-msg", "missing-message.txt"]), 2);
+    repo.write("message.txt", [0xff, 0xfe]);
+    status(&repo.scan(&["commit-msg", "message.txt"]), 2);
+    repo.write("message.txt", vec![b'x'; 4 * 1024 * 1024 + 1]);
+    let output = repo.scan(&["commit-msg", "message.txt"]);
+    status(&output, 2);
+    reports(&output, "scan-limit");
 }

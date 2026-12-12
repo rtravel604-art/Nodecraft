@@ -1,3 +1,9 @@
 # This scanner is dependency-free. The allowlist begins with the project licences.
 [licenses]
 allow = ["MIT", "Apache-2.0"]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

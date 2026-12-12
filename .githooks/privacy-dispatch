@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+scanner="$directory/nodecraft-privacy.exe"
+if [ ! -f "$scanner" ] || [ ! -r "$directory/scanner-object" ] ||
+   ! read -r expected < "$directory/scanner-object" ||
+   ! actual=$(git hash-object --no-filters -- "$scanner" 2>/dev/null) ||
+   [ "$actual" != "$expected" ]; then
+    printf '%s\n' 'privacy: trusted scanner missing or changed; reinstall from an approved revision' >&2
+    exit 2
+fi
+exec "$scanner" "$@"

@@ -65,9 +65,9 @@ event "$head"
 current "$head"
 main_ref "$base"
 SCAN_RESULT=failure SCANNED_HEAD= SCANNED_BASE=
-check 'missing pins' failure
-check 'comparison history unavailable' failure
 check 'scanner failure without scan attestation' failure
+SCAN_RESULT=cancelled
+check 'inspection cancelled' failure
 SCAN_RESULT=skipped
 check 'inspection skipped' failure
 SCAN_RESULT=success
@@ -78,6 +78,9 @@ SCANNED_HEAD="$head" SCANNED_BASE="$new"
 check 'wrong scanned base' failure
 SCANNED_BASE="$base"
 check 'verified scan of exact current head and base' success
+rm -- "$work/main"
+check 'current base unavailable' failure
+main_ref "$base"
 SCAN_RESULT=failure
 check 'failure despite matching scan output' failure
 SCAN_RESULT=success
@@ -87,6 +90,12 @@ main_ref "$base"
 current "$new"
 check 'PR head advanced before reporting' blocked
 current "$head"
+cp "$work/current" "$work/open"
+jq '.state = "closed"' "$work/open" > "$work/current"
+check 'closed pull request' blocked
+jq '.base.ref = "another-branch"' "$work/open" > "$work/current"
+check 'retargeted pull request' blocked
+cp "$work/open" "$work/current"
 event invalid
 check 'invalid event revision' blocked
 event "$head"
@@ -97,5 +106,10 @@ export GITHUB_EVENT_NAME=push GITHUB_SHA="$head"
 jq -n --arg head "$head" --arg base "$base" '{repository:{id:1493501879,full_name:"rtravel604-art/Nodecraft"},ref:"refs/heads/main",deleted:false,forced:false,after:$head,before:$base}' > "$work/event"
 main_ref "$head"
 check 'verified main push' success
+jq '.forced = true' "$work/event" > "$work/force"
+mv "$work/force" "$work/event"
+check 'verified forced push reports failure' failure
+jq '.forced = false' "$work/event" > "$work/normal"
+mv "$work/normal" "$work/event"
 main_ref "$new"
 check 'main advanced before reporting' blocked

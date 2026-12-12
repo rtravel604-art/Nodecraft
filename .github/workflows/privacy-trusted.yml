@@ -13,7 +13,7 @@ jobs:
   inspect:
     name: Inspect privacy with the trusted scanner
     if: github.repository == 'rtravel604-art/Nodecraft' && github.repository_id == '1493501879' && github.ref == 'refs/heads/main' && github.workflow_ref == 'rtravel604-art/Nodecraft/.github/workflows/privacy-trusted.yml@refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: nodecraft-privacy-trusted
     permissions:
@@ -85,8 +85,10 @@ jobs:
                 git --git-dir="$store" -c fetch.fsckObjects=true fetch --quiet --no-tags "$repo_url" "$@"
             }
 
-            fetch "$trusted" "$TRUSTED_REVISION" "$WORKFLOW_REVISION" || exit 1
+            fetch "$trusted" "refs/heads/main:refs/nodecraft/trusted-main" || exit 1
             [[ "$(git --git-dir="$trusted" cat-file -t "$TRUSTED_REVISION")" == commit ]] || exit 1
+            git --git-dir="$trusted" merge-base --is-ancestor "$TRUSTED_REVISION" refs/nodecraft/trusted-main || exit 1
+            git --git-dir="$trusted" merge-base --is-ancestor "$WORKFLOW_REVISION" refs/nodecraft/trusted-main || exit 1
             workflow_blob=$(git --git-dir="$trusted" rev-parse --verify \
               "$WORKFLOW_REVISION:.github/workflows/privacy-trusted.yml") || exit 1
             [[ "$workflow_blob" == "$TRUSTED_WORKFLOW_BLOB" ]] || exit 1
@@ -115,7 +117,8 @@ jobs:
         shell: bash
         run: |
           cd "$RUNNER_TEMP/nodecraft-privacy-source"
-          if ! cargo build --offline --locked --manifest-path tools/privacy/Cargo.toml >/dev/null 2>&1; then
+          if ! rustup toolchain install 1.85.0 --profile minimal >/dev/null 2>&1 ||
+             ! cargo +1.85.0 build --offline --locked --manifest-path tools/privacy/Cargo.toml >/dev/null 2>&1; then
             printf '%s\n' 'The independently approved scanner could not be built.' >&2
             exit 1
           fi
@@ -143,7 +146,7 @@ jobs:
     name: Report trusted privacy on the inspected commit
     if: always() && github.repository == 'rtravel604-art/Nodecraft' && github.repository_id == '1493501879' && github.ref == 'refs/heads/main' && github.workflow_ref == 'rtravel604-art/Nodecraft/.github/workflows/privacy-trusted.yml@refs/heads/main'
     needs: inspect
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -184,11 +187,12 @@ jobs:
                   <<< "$current" >/dev/null || return 1
                 ;;
               push)
-                jq -e '.ref == "refs/heads/main" and .deleted == false and .forced == false' \
+                jq -e '.ref == "refs/heads/main" and .deleted == false and (.forced | type == "boolean")' \
                   "$GITHUB_EVENT_PATH" >/dev/null || return 1
                 head=$(jq -er '.after' "$GITHUB_EVENT_PATH") || return 1
                 base=$(jq -r '.before' "$GITHUB_EVENT_PATH") || return 1
                 [[ "$head" =~ $pattern && "$head" != "$zero" && "$head" == "$GITHUB_SHA" ]] || return 1
+                push_is_normal=$(jq -r '.forced == false' "$GITHUB_EVENT_PATH") || return 1
                 ;;
               *) return 1 ;;
             esac
@@ -206,7 +210,8 @@ jobs:
           fi
           if [[ "$SCAN_RESULT" == success && "$SCANNED_HEAD" == "$head" &&
                 "$base" =~ $pattern && "$base" != "$zero" && "$base" != "$head" && "$SCANNED_BASE" == "$base" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" == push || "$main" == "$base" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == push && "$push_is_normal" == true ]] ||
+               [[ "$GITHUB_EVENT_NAME" == pull_request_target && "$main" == "$base" ]]; then
               state=success
             fi
           fi

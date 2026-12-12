@@ -10,7 +10,7 @@ permissions:
 jobs:
   tests:
     name: Unprivileged privacy scanner tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Fetch proposed source for tests
@@ -39,12 +39,15 @@ jobs:
         if: github.event.deleted != true
         shell: bash
         run: |
-          if ! cargo test --offline --locked --manifest-path tools/privacy/Cargo.toml >/dev/null 2>&1 ||
-             ! cargo build --offline --locked --manifest-path tools/privacy/Cargo.toml >/dev/null 2>&1; then
+          if ! rustup toolchain install 1.85.0 --profile minimal >/dev/null 2>&1 ||
+             ! cargo +1.85.0 test --offline --locked --manifest-path tools/privacy/Cargo.toml >/dev/null 2>&1 ||
+             ! cargo +1.85.0 build --offline --locked --manifest-path tools/privacy/Cargo.toml >/dev/null 2>&1; then
             printf '%s\n' 'Privacy scanner build or regression tests failed. Reproduce locally.' >&2
             exit 1
           fi
       - name: Test the proposed trusted status reporter
         if: github.event.deleted != true
         shell: bash
-        run: bash tools/privacy/tests/ci/reporting.sh
+        run: |
+          bash tools/privacy/tests/ci/reporting.sh
+          bash tools/privacy/tests/ci/inspection.sh

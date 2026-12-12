@@ -2,7 +2,9 @@ mod rules;
 
 use std::collections::{BTreeMap, HashSet};
 use std::env;
+use std::fs::File;
 use std::io::{self, Read};
+use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -18,6 +20,7 @@ fn git(args: &[&str], limit: usize) -> Result<Vec<u8>> {
         .args(args)
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .env("GIT_NO_LAZY_FETCH", "1")
+        .env_remove("GIT_GRAFT_FILE")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -74,6 +77,9 @@ struct Scan {
     commits: HashSet<String>,
     tags: HashSet<String>,
     trees: HashSet<String>,
+    subtrees: HashSet<(Vec<u8>, String)>,
+    historical_entries: HashSet<(Vec<u8>, String, String)>,
+    path_bytes: usize,
     entries: usize,
     bytes: usize,
     refs: usize,
@@ -93,12 +99,17 @@ impl Scan {
     }
 
     fn inspect(&mut self, value: &str, object: Option<&str>) {
-        for (line, value) in value.lines().enumerate() {
+        let mut lines = value.lines().enumerate().peekable();
+        while let Some((line, value)) = lines.next() {
             if value.len() > MAX_LINE {
                 self.finding("oversize-line", object, Some(line + 1));
                 continue;
             }
-            for rule in rules::content(value, &self.identities) {
+            let next = lines
+                .peek()
+                .map(|(_, value)| *value)
+                .filter(|value| value.len() <= MAX_LINE);
+            for rule in rules::content_with_next(value, next, &self.identities) {
                 self.finding(rule, object, Some(line + 1));
             }
         }
@@ -204,22 +215,66 @@ impl Scan {
         if !self.trees.insert(oid.into()) {
             return Ok(());
         }
-        let entries = git(&["ls-tree", "-r", "-t", "-z", oid], MAX_LIST)?;
-        for entry in records(&entries)? {
-            let (header, path) = split_entry(entry)?;
-            let mut fields = header.split(' ');
-            let mode = fields.next().ok_or("invalid-tree-entry")?;
-            let kind = fields.next().ok_or("invalid-tree-entry")?;
-            let oid = object_id(fields.next().ok_or("invalid-tree-entry")?)?;
-            if fields.next().is_some() {
-                return Err("invalid-tree-entry");
-            }
-            if kind == "tree" && mode == "040000" {
-                self.path(path, oid)?;
-            } else {
-                self.entry(path, mode, oid)?;
+        let mut pending = vec![(Vec::new(), oid.to_owned())];
+        while let Some((prefix, tree)) = pending.pop() {
+            let entries = git(&["ls-tree", "-z", &tree], MAX_LIST)?;
+            for entry in records(&entries)? {
+                let (header, name) = split_entry(entry)?;
+                let mut fields = header.split(' ');
+                let mode = fields.next().ok_or("invalid-tree-entry")?;
+                let kind = fields.next().ok_or("invalid-tree-entry")?;
+                let oid = object_id(fields.next().ok_or("invalid-tree-entry")?)?;
+                if fields.next().is_some() || name.is_empty() || name.contains(&b'/') {
+                    return Err("invalid-tree-entry");
+                }
+                let mut path = prefix.clone();
+                if !path.is_empty() {
+                    path.push(b'/');
+                }
+                path.extend_from_slice(name);
+                if path.len() > MAX_LINE {
+                    return Err("scan-path-limit");
+                }
+                match (kind, mode) {
+                    ("tree", "040000") => {
+                        if self.subtrees.insert((path.clone(), oid.into())) {
+                            self.retain_path(&path)?;
+                            self.path(&path, oid)?;
+                            pending.push((path, oid.into()));
+                        }
+                    }
+                    ("blob", "100644" | "100755" | "120000") | ("commit", "160000") => {
+                        if self
+                            .historical_entries
+                            .insert((path.clone(), mode.into(), oid.into()))
+                        {
+                            self.retain_path(&path)?;
+                            self.entry(&path, mode, oid)?;
+                        }
+                    }
+                    _ => return Err("invalid-tree-entry"),
+                }
             }
         }
+        Ok(())
+    }
+
+    fn retain_path(&mut self, path: &[u8]) -> Result<()> {
+        self.path_bytes += path.len();
+        if self.path_bytes > MAX_LIST {
+            return Err("scan-path-budget");
+        }
+        Ok(())
+    }
+
+    fn commit_message(&mut self, path: &Path) -> Result<()> {
+        let file = File::open(path).map_err(|_| "commit-message-unavailable")?;
+        let bytes = read_bounded(file, MAX_OBJECT)?;
+        let value = text(&bytes)?;
+        if !rules::plain_text(value) {
+            return Err("unreviewable-commit-message");
+        }
+        self.inspect(value, None);
         Ok(())
     }
 
@@ -300,9 +355,11 @@ impl Scan {
             args.push(exclusion);
         }
         let list = git(&args, MAX_LIST)?;
-        let mut count = 0;
-        for line in text(&list)?.lines() {
-            count += 1;
+        let list = text(&list)?;
+        if list.lines().count() > MAX_HISTORY {
+            return Err("scan-history-budget");
+        }
+        for line in list.lines() {
             let oid = object_id(line)?;
             if self.commits.insert(oid.into()) {
                 if self.commits.len() > MAX_HISTORY {
@@ -312,21 +369,19 @@ impl Scan {
                 self.tree(&tree)?;
             }
         }
-        if count > MAX_HISTORY {
-            return Err("scan-history-budget");
-        }
         Ok(())
     }
 
     fn push(&mut self, remote: &str) -> Result<()> {
         self.history_available()?;
-        if remote != concat!("ssh://git", "@github.com")
-            && !remote.starts_with(concat!("ssh://git", "@github.com/"))
-        {
-            for rule in rules::content(remote, &self.identities) {
-                if matches!(rule, "credential" | "authenticated-url") {
-                    self.finding(rule, None, None);
-                }
+        let safe_authority = concat!("ssh://git", "@github.com");
+        let inspect = match remote.strip_prefix(safe_authority) {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => rest,
+            _ => remote,
+        };
+        for rule in rules::content(inspect, &self.identities) {
+            if matches!(rule, "credential" | "authenticated-url") {
+                self.finding(rule, None, None);
             }
         }
         let input = read_bounded(io::stdin().lock(), MAX_LIST)?;
@@ -411,7 +466,7 @@ fn split_entry(entry: &[u8]) -> Result<(&str, &[u8])> {
         .position(|&byte| byte == b'\t')
         .ok_or("invalid-path-record")?;
     let (header, path) = entry.split_at(tab);
-    Ok((text(header)?, &path[1..]))
+    Ok((text(header)?, path.get(1..).ok_or("invalid-path-record")?))
 }
 
 fn identities() -> Result<HashSet<String>> {
@@ -458,6 +513,7 @@ fn run(scan: &mut Scan) -> Result<()> {
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     match args.as_slice() {
         ["staged"] => scan.index(),
+        ["commit-msg", path] => scan.commit_message(Path::new(path)),
         ["pre-push", remote] => scan.push(remote),
         ["audit"] => scan.audit(),
         ["range", before, head] | ["range", before, head, _] => {
@@ -503,7 +559,9 @@ fn run(scan: &mut Scan) -> Result<()> {
             };
             scan.range(base, head)
         }
-        _ => Err("usage: staged | pre-push REMOTE | range BEFORE HEAD [REF] | audit"),
+        _ => Err(
+            "usage: staged | commit-msg FILE | pre-push REMOTE | range BEFORE HEAD [REF] | audit",
+        ),
     }
 }
 
