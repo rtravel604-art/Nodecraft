@@ -1,0 +1,154 @@
+# Private observation, research and session records
+plan/
+private/
+personal/
+research/
+observations/
+captures/
+recordings/
+evidence/
+session-records/
+transcripts/
+
+# Local AI agent configuration and history
+.claude/
+.cursor/
+.codex/
+.gemini/
+.aider/
+.aider*
+.windsurf/
+.continue/
+
+# Private screenshots (approved public images belong in docs/images/)
+shots/
+screenshots/
+screen-recordings/
+
+# Local verification reports and logs
+reports/
+clippy.txt
+test.txt
+build-output.txt
+test-output.txt
+audit-output.txt
+*.log
+*.trace
+*.dump
+*.dmp
+*.stackdump
+*.profraw
+*.profdata
+/log/
+
+# Secrets and credentials
+secrets/
+credentials/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.kdbx
+credentials.json
+credentials.toml
+secrets.json
+secrets.toml
+service-account*.json
+.netrc
+.npmrc
+.git-credentials
+.gitconfig
+.ssh/
+.gnupg/
+id_rsa*
+id_ed25519*
+
+# Local configuration and editor metadata
+*.local
+*.local.json
+*.local.toml
+.vscode/
+.idea/
+.vs/
+*.user
+*.suo
+*.swp
+*.swo
+
+# Operating system metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Accidentally copied personal directories
+Desktop/
+Documents/
+Downloads/
+Pictures/
+Videos/
+Music/
+OneDrive/
+AppData/
+
+# Temporary files, caches and backups
+/temp/
+/tmp/
+.cache/
+*.tmp
+*.bak
+*.backup
+*.orig
+*~
+
+# Rust build and distribution outputs
+target/
+/dist/
+/build/
+/out/
+/coverage/
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+*.rlib
+*.rmeta
+
+# Local research and generated outputs (not approved test fixtures)
+/corpus/
+/result
+/result-*
+/results/
+/artifacts/
+/exports/
+/output/
+
+# Archives and local databases
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+*.sqlite
+*.sqlite3
+*.db
+
+# Python helper environments
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Keep source, Cargo.lock, licence files and provenance tracked.
+# Review any necessary exceptions before adding them.
