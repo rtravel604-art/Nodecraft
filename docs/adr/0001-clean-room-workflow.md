@@ -1,6 +1,7 @@
 # ADR 0001: Align clean-room workflow with PhotoCraft
 
-Status: Proposed — requires maintainer approval and merge.
+Status: Accepted
+Date: 2026-12-12
 
 ## Context
 
