@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+exec "$(dirname -- "$0")/privacy-dispatch" pre-push "${2:?missing Git push destination}"

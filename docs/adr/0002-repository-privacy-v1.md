@@ -1,6 +1,6 @@
 # ADR 0002 · Repository privacy scanner V1
 
-**Status:** Proposed. The maintainer approved the V1 design direction on 2026-12-12. Governance approval and merge are pending. This decision takes effect on merge.
+**Status:** Accepted on 2026-12-12 in [PR #5](https://github.com/rtravel604-art/Nodecraft/pull/5).
 
 ## Decision
 
