@@ -1,7 +1,7 @@
 # Nodecraft
 
 ![Status: initial development](https://img.shields.io/badge/status-initial%20development-yellow)
-![Intended licence: MIT OR Apache-2.0](https://img.shields.io/badge/intended%20licence-MIT%20OR%20Apache--2.0-blue)
+![Licence: MIT OR Apache-2.0](https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue)
 
 An independent, open-source 2D animation project in Rust, designed for local-first workflows, clean-room development and command-based automation.
 
@@ -63,4 +63,4 @@ These are proposed targets, not current support claims. Platform support will be
 
 ## Licence
 
-The intended project licence is MIT OR Apache-2.0, subject to adoption of the corresponding licence files. Third-party components retain their applicable licences.
+Nodecraft is dual-licensed under the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your option (`MIT OR Apache-2.0`). Third-party components retain their applicable licences.
