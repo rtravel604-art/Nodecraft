@@ -32,4 +32,4 @@ Detailed entries live in exactly five specialized documents. Count each feature 
 
 ## Research pending
 
-See each specialized document. Cross-cutting release notes and studio/game workflows also remain to be reviewed. Zero tracked rows does not mean complete coverage or implementation. No new reference research was performed during this reorganization. The existing source register requirement remains in force.
+See each specialized document. Cross-cutting release notes and studio/game workflows also remain to be reviewed. Zero tracked rows does not mean complete coverage or implementation. No new reference research was performed during this reorganization. 
