@@ -1,6 +1,6 @@
 # ADR 0002 · Repository privacy scanner V1
 
-**Status:** Accepted on 2026-12-12 in [PR #5](https://github.com/rtravel604-art/Nodecraft/pull/5).
+**Status:** Superseded by [manual privacy review](../privacy.md) under [issue #6](https://github.com/rtravel604-art/Nodecraft/issues/6). The decision and checklist below are historical. Accepted on 2026-12-12 in [PR #5](https://github.com/rtravel604-art/Nodecraft/pull/5).
 
 ## Decision
 

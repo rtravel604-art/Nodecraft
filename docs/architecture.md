@@ -66,7 +66,7 @@ Additional agent protocols may be introduced when needed; no specific protocol i
 - Test dependency boundaries, error handling and performance as implementation progresses.
 - Record implementation and verification status accurately; do not claim unsupported compatibility or performance.
 
-Application implementation remains subject to the mandatory local privacy controls in AGENTS.md.
+Application implementation remains subject to the mandatory manual privacy review process in AGENTS.md.
 
 **Architectural references**
 

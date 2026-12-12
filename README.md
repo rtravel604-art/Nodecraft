@@ -32,7 +32,7 @@ Proprietary code, assets and protected expression must not be copied. Assets and
 
 ## Privacy and security
 
-Personal information, credentials, private observation captures, private session records and local verification reports must not be committed. Privacy checks must be established before implementation begins. Sensitive findings and suspected vulnerabilities must be reported privately to the maintainer, not in public issues or pull requests.
+Personal information, credentials, private observation captures, private session records and local verification reports must not be committed. Follow the [manual privacy checklist](docs/privacy.md) before each commit, push or publication. Sensitive findings and suspected vulnerabilities must be reported privately to the maintainer, not in public issues or pull requests.
 
 ## Development approach
 

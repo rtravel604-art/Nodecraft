@@ -49,10 +49,10 @@ Follow AGENTS.md section 8. On suspected exposure, stop further publication and 
 
 Assess affected commits, branches, tags, hosted diffs, CI logs, artifacts and known external copies. Keep detailed evidence privately and record only sanitised findings. History rewriting, deletion and other irreversible remediation require explicit owner approval. Removing a file from the current branch does not remove historical or external copies. Do not claim complete removal without supporting evidence.
 
-Local privacy scanning, commit identity review, Git hooks and manual prepublication review must follow AGENTS.md and ADR 0002. Ignore rules alone are not sufficient.
+Follow AGENTS.md section 8 and the [manual privacy checklist](docs/privacy.md) before committing, pushing or publishing. Ignore rules alone are not sufficient.
 
 ## Current limitations
 
 Nodecraft is in initial development. No functional application, verified platform support, production release or implemented security boundary is claimed. The scope above identifies requirements for future components, not existing capabilities. A local CLI must not be treated as a sandbox; do not execute untrusted scripts. Remote automation must not be represented as secure until its controls and limitations are documented and verified.
 
-Before implementation, establish the privacy controls required by AGENTS.md. Before release, verify applicable security and platform gates and document actual results and remaining limitations. No production security guarantee is made.
+Before release, verify applicable security and platform gates and document actual results and remaining limitations. No production security guarantee is made.

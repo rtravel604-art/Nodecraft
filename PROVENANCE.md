@@ -35,8 +35,8 @@ Record known process deviations and unresolved findings accurately, with safe re
 
 ## Initial status
 
-No application implementation or verification is attested by this initial record. Governance adoption and operational privacy controls must be established before application implementation as required by AGENTS.md.
+No application implementation or verification is attested by this initial record. The current privacy requirements in AGENTS.md apply to all changes.
 
 ## Repository privacy controls
 
-The scanner and Git integration were independently authored for this project under AGENTS.md section 8. The regression harness generates synthetic examples and disposable Git repositories. The fixture generator is recorded in ATTRIBUTION.md. Local operating instructions appear in docs/privacy.md.
+The retired local scanner and Git hooks were independently authored for Nodecraft. The test harness generated synthetic examples and disposable repositories. ATTRIBUTION.md retains the fixture record. See [ADR 0002](docs/adr/0002-repository-privacy-v1.md) for the historical design and [the manual checklist](docs/privacy.md) for current practice.
