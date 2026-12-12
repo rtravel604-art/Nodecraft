@@ -19,7 +19,8 @@ jobs:
     permissions:
       contents: read
     outputs:
-      head: ${{ steps.history.outputs.head }}
+      scanned_head: ${{ steps.scan.outputs.head }}
+      scanned_base: ${{ steps.scan.outputs.base }}
     steps:
       - name: Fetch and validate Git objects
         id: history
@@ -120,6 +121,7 @@ jobs:
           fi
 
       - name: Verify introduced history
+        id: scan
         shell: bash
         env:
           NODECRAFT_PRIVACY_IDENTITIES: ${{ secrets.NODECRAFT_PRIVACY_IDENTITIES }}
@@ -134,33 +136,84 @@ jobs:
           cd "$RUNNER_TEMP"
           GIT_DIR="$RUNNER_TEMP/nodecraft-privacy-history.git" \
             "$RUNNER_TEMP/nodecraft-privacy-source/tools/privacy/target/debug/nodecraft-privacy" \
-            range "$SCAN_BASE" "$SCAN_HEAD" "$SCAN_REF"
+            range "$SCAN_BASE" "$SCAN_HEAD" "$SCAN_REF" || exit 1
+          printf 'head=%s\nbase=%s\n' "$SCAN_HEAD" "$SCAN_BASE" >> "$GITHUB_OUTPUT"
 
   report:
     name: Report trusted privacy on the inspected commit
-    if: always() && needs.inspect.outputs.head != ''
+    if: always() && github.repository == 'rtravel604-art/Nodecraft' && github.repository_id == '1493501879' && github.ref == 'refs/heads/main' && github.workflow_ref == 'rtravel604-art/Nodecraft/.github/workflows/privacy-trusted.yml@refs/heads/main'
     needs: inspect
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
+      pull-requests: read
       statuses: write
     steps:
       - name: Publish the exact revision status
         shell: bash
         env:
           STATUS_TOKEN: ${{ github.token }}
-          SCAN_HEAD: ${{ needs.inspect.outputs.head }}
+          SCANNED_HEAD: ${{ needs.inspect.outputs.scanned_head }}
+          SCANNED_BASE: ${{ needs.inspect.outputs.scanned_base }}
           SCAN_RESULT: ${{ needs.inspect.result }}
         run: |
-          [[ "$SCAN_HEAD" =~ ^[0-9a-f]{40}$ && "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]] || exit 1
+          api=https://api.github.com/repos/rtravel604-art/Nodecraft
+          pattern='^[0-9a-f]{40}$'
+          zero=0000000000000000000000000000000000000000
+          request() {
+            curl --fail --silent --header "Authorization: Bearer $STATUS_TOKEN" \
+              --header 'Accept: application/vnd.github+json' "$@"
+          }
+          resolve_revision() {
+            jq -e '.repository.id == 1493501879 and .repository.full_name == "rtravel604-art/Nodecraft"' \
+              "$GITHUB_EVENT_PATH" >/dev/null || return 1
+            case "$GITHUB_EVENT_NAME" in
+              pull_request_target)
+                jq -e '(.action == "opened" or .action == "synchronize" or .action == "reopened" or .action == "edited")
+                  and .pull_request.base.repo.id == 1493501879 and .pull_request.base.ref == "main"
+                  and (.number == .pull_request.number)' "$GITHUB_EVENT_PATH" >/dev/null || return 1
+                number=$(jq -er '.number' "$GITHUB_EVENT_PATH") || return 1
+                [[ "$number" =~ ^[1-9][0-9]*$ ]] || return 1
+                head=$(jq -er '.pull_request.head.sha' "$GITHUB_EVENT_PATH") || return 1
+                base=$(jq -r '.pull_request.base.sha' "$GITHUB_EVENT_PATH") || return 1
+                [[ "$head" =~ $pattern && "$head" != "$zero" ]] || return 1
+                current=$(request "$api/pulls/$number") || return 1
+                jq -e --argjson number "$number" --arg head "$head" '.number == $number and .state == "open"
+                  and .base.repo.id == 1493501879 and .base.ref == "main" and .head.sha == $head' \
+                  <<< "$current" >/dev/null || return 1
+                ;;
+              push)
+                jq -e '.ref == "refs/heads/main" and .deleted == false and .forced == false' \
+                  "$GITHUB_EVENT_PATH" >/dev/null || return 1
+                head=$(jq -er '.after' "$GITHUB_EVENT_PATH") || return 1
+                base=$(jq -r '.before' "$GITHUB_EVENT_PATH") || return 1
+                [[ "$head" =~ $pattern && "$head" != "$zero" && "$head" == "$GITHUB_SHA" ]] || return 1
+                ;;
+              *) return 1 ;;
+            esac
+          }
+          if ! resolve_revision 2>/dev/null || [[ ! "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]; then
+            printf '%s\n' 'Trusted privacy could not verify the exact revision to report.' >&2
+            exit 1
+          fi
+
           state=failure
-          if [[ "$SCAN_RESULT" == success ]]; then state=success; fi
+          main=$(request "$api/git/ref/heads/main" | jq -er 'select(.object.type == "commit") | .object.sha' 2>/dev/null) || main=
+          if [[ "$GITHUB_EVENT_NAME" == push && "$main" != "$head" ]]; then
+            printf '%s\n' 'Trusted privacy could not verify the current main revision.' >&2
+            exit 1
+          fi
+          if [[ "$SCAN_RESULT" == success && "$SCANNED_HEAD" == "$head" &&
+                "$base" =~ $pattern && "$base" != "$zero" && "$base" != "$head" && "$SCANNED_BASE" == "$base" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == push || "$main" == "$base" ]]; then
+              state=success
+            fi
+          fi
           target="https://github.com/rtravel604-art/Nodecraft/actions/runs/$GITHUB_RUN_ID"
           jq -n --arg state "$state" --arg target "$target" \
             '{state: $state, context: "Privacy verification", target_url: $target,
               description: "Trusted scan of the exact Git revision"}' |
-            curl --fail --silent --output /dev/null --request POST \
-              --header "Authorization: Bearer $STATUS_TOKEN" \
-              --header 'Accept: application/vnd.github+json' \
+            request --output /dev/null --request POST \
               --header 'Content-Type: application/json' --data-binary @- \
-              "https://api.github.com/repos/rtravel604-art/Nodecraft/statuses/$SCAN_HEAD"
+              "$api/statuses/$head"

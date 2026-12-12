@@ -44,3 +44,7 @@ jobs:
             printf '%s\n' 'Privacy scanner build or regression tests failed. Reproduce locally.' >&2
             exit 1
           fi
+      - name: Test the proposed trusted status reporter
+        if: github.event.deleted != true
+        shell: bash
+        run: bash tools/privacy/tests/ci/reporting.sh

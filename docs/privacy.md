@@ -57,6 +57,8 @@ Automated checks can miss arbitrary names, contact information, device identifie
 
 The unprivileged workflow builds and tests the proposed code with read-only repository access and no identity secret. The trusted workflow runs from `main` for pull requests targeting `main` and pushes to `main`. It builds the scanner from a separately approved full commit ID and places proposed Git objects in a separate bare repository. The scanner inspects the exact PR head and its introduced history without checking out PR files or using the proposal's build inputs. The base must be an ancestor of the head, so an out-of-date PR must be updated and checked again. The reporting job has no access to the identity secret and posts to the inspected commit SHA.
 
+The reporter authenticates the event head against the current PR before posting. If the exact head is verified, an inspection failure or missing scan attestation produces a failure status. A success requires the scanner to have attested the same head and base after completing the scan, with the PR base still current on `main`. If the head moved or cannot be independently verified, the reporter fails without posting to any revision. Branch rules must still require an up-to-date head and a trusted status source because the head or base can move after any API read.
+
 ### Bootstrap before enabling secrets
 
 1. Establish an independently maintained scanner revision from a reviewed baseline separate from PR #2. Review its Cargo inputs and source and run its regression suite. Pin the full commit ID in the protected environment's `NODECRAFT_TRUSTED_SCANNER_SHA` variable. The scanner commit must be fetchable from Nodecraft. A PR head cannot serve as its own trust anchor.
