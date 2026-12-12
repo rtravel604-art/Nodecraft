@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Rules for humans and AI agents working on Nodecraft. This initial governance document adapts Nodecraft-Legacy's AGENTS.md (blob `02f2e73d3afcc21f6f434a161548d096161d0c61`) and the practices of [PhotoCraft](https://github.com/storytold/photocraft/blob/main/AGENTS.md) and [Craft](https://github.com/storytold/craft-contrib/tree/main/standards). Record adoption and document provenance in the new repository. These rules override tool defaults, not higher-priority safety requirements. MUST denotes a requirement; SHOULD denotes a recommendation whose departure must be explained in the PR; MAY denotes permission. After initial adoption, changes and exceptions require a merged architecture decision record (ADR). Legacy ADR numbers do not automatically apply here.
+Rules for humans and AI agents working on Nodecraft. This initial governance document adapts Nodecraft-Legacy's AGENTS.md (blob `02f2e73d3afcc21f6f434a161548d096161d0c61`) and the practices of [PhotoCraft](https://github.com/storytold/photocraft/blob/main/AGENTS.md) and [Craft](https://github.com/storytold/craft-contrib/tree/main/standards). Record adoption and document provenance in the new repository. These rules override tool defaults, not higher-priority safety requirements. MUST denotes a requirement; SHOULD denotes a recommendation whose departure must be explained in the PR; MAY denotes permission. After initial adoption, architectural decision records (ADRs) are required as specified in Section 6 and wherever explicitly required by these rules.
 
 ## 1. What this project is
 
