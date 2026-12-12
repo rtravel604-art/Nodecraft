@@ -49,7 +49,7 @@ Follow AGENTS.md section 8. On suspected exposure, stop further publication and 
 
 Assess affected commits, branches, tags, hosted diffs, CI logs, artifacts and known external copies. Keep detailed evidence privately and record only sanitised findings. History rewriting, deletion and other irreversible remediation require explicit owner approval. Removing a file from the current branch does not remove historical or external copies. Do not claim complete removal without supporting evidence.
 
-Privacy scanning, commit identity review, pre-commit and pre-push checks, and CI enforcement must follow AGENTS.md. Ignore rules alone are not sufficient.
+Local privacy scanning, commit identity review, Git hooks and manual prepublication review must follow AGENTS.md and ADR 0002. Ignore rules alone are not sufficient.
 
 ## Current limitations
 
