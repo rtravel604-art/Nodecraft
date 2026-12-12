@@ -15,7 +15,7 @@ Record fonts, icons, translations, artwork, audio, presets and other bundled ass
 
 | Path | Title | Author | Source | Licence |
 |---|---|---|---|---|
-| tools/privacy/tests/it/main.rs | Synthetic Git privacy fixtures | Nodecraft contributors | Created at test time by the integration harness from invented text, paths and Git metadata, including generated token shapes and phone and code boundary controls | MIT OR Apache-2.0 |
+| tools/privacy/tests/it/main.rs | Historical synthetic Git privacy fixtures (retired with the scanner in #6) | Nodecraft contributors | Created at test time by the integration harness from invented text, paths and Git metadata, including generated token shapes and phone and code boundary controls | MIT OR Apache-2.0 |
 
 Record generator and original inputs, or original source/version and acquisition, or eligible contributor maker. External fixture manifests must include pinned URL, SHA-256 and licence as required by AGENTS.md. No arbitrary personal files or proprietary samples. Agents must not operate proprietary applications to generate fixtures.
 

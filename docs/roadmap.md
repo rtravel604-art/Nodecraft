@@ -10,7 +10,7 @@ Scope: [parity.md](parity.md). Design: [architecture.md](architecture.md). Follo
 - Establish the shared engine and a working drawing-to-animation workflow before advanced tools.
 - Prefer correctness, completion of existing features, accessibility and reliability over feature counts.
 - Research missing behaviour using permitted sources and independently written specifications. Do not treat incomplete parity research as verified scope.
-- Claim an issue before implementation; keep each PR focused. Application implementation is blocked until the mandatory local privacy controls are operational under AGENTS.md section 8.4.
+- Claim an issue before implementation; keep each PR focused. Follow AGENTS.md section 8 for every change.
 
 ## 2. Milestones
 
@@ -18,7 +18,7 @@ All milestones are planned; no application implementation or readiness is claime
 
 | ID | Milestone | Completion target |
 |---|---|---|
-| M0 | Foundation | Operational privacy gate, Rust workspace, dependency checks and engineering test gates |
+| M0 | Foundation | Rust workspace, dependency checks and engineering test gates |
 | M1 | Document and engine | Editable scene data, shared commands, history, safe project saving and loading |
 | M2 | Interface and rendering | Native accessible workspace, canvas navigation and reference rendering |
 | M3 | Drawing and colour | Vector and bitmap artwork, editing, palettes and drawing aids |
@@ -34,8 +34,8 @@ IDs remain stable when priorities change. R-nnn identifies foundation work; F-nn
 
 | ID | Milestone | Goal | Size | Needs | Lane |
 |---|---|---|---|---|---|
-| R-001 | M0 | Verify mandatory privacy controls in the normal working clone | M | — | privacy |
-| R-002 | M0 | Establish Rust workspace, crate map and layer enforcement | M | R-001 | foundation |
+| R-001 | M0 | Superseded by [manual review](privacy.md) in #6. Scanner verification retired. | M | — | privacy |
+| R-002 | M0 | Establish Rust workspace, crate map and layer enforcement | M | — | foundation |
 | R-003 | M0 | Establish engineering CI, lint, test and dependency checks | M | R-002 | CI |
 | R-004 | M1 | Geometry primitives, transforms and curve operations | M | R-002 | geometry |
 | R-005 | M1 | Scene, drawing, layer and timing data model | L | R-004 | document |
