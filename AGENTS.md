@@ -29,7 +29,7 @@ Establish feature scope in `docs/parity.md`, work order in `docs/roadmap.md` and
 - Accurate format, language, API and interoperability names, factual compatibility statements, legal notices and attribution MAY be retained as permitted by the standard. Do not brand features with another company's name.
 - Renames SHOULD preserve internal IDs, keys and values, retain the old label as a hidden search alias and translate the new label. Project branding requires a separate owner decision.
 
-2.7 **Provenance in the same change.** Record every asset, fixture, specification source and reference in the change that adds it. Add `ATTRIBUTION.md` entries, retain licence texts in `licenses/` or beside assets, and create/update `NOTICE` where required. Cite public bibliographic sources in the relevant specification, module, roadmap or parity record and index them in `docs/sources.md`. Preserve historical disclosures and private evidence without importing sensitive records.
+2.7 **Provenance in the same change.** Record every asset, fixture, specification source and reference in the change that adds it. Add `ATTRIBUTION.md` entries, retain licence texts in `licenses/` or beside assets, and create/update `NOTICE` where required. Cite public bibliographic sources directly in the relevant specification, module, roadmap or parity record. A separate centralized public research register is not required. Preserve historical disclosures and private evidence without importing sensitive records.
 
 2.8 **No compliance claim.** These rules do not certify legal compliance. Legal review is required before commercial release.
 
