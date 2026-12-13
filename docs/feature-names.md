@@ -37,3 +37,16 @@ Public documentation reviewed or consulted through indexed excerpts on 2026-12-1
 | Point Edit | Use independent concrete wording for point editing with existing internal ID `tool.contour_edit`. Same-use and registry evidence remain incomplete. Keep prototype-only pending review. |
 
 USPTO, EUIPO/TMview and WIPO result checks remain unverified. The [USPTO search](https://tmsearch.uspto.gov/), [EUIPO search entry point](https://www.euipo.europa.eu/en/search-ip) and [WIPO Global Brand Database](https://branddb.wipo.int/) did not provide usable result records through this review. No registry clearance or shipping decision is recorded.
+
+### 2026-12-13: keyboard panel moving and new status messages (issue #9)
+
+- **Chosen labels:** "Move panel" (Window menu submenu) with the destinations "To the left edge", "To the right edge", "To the top edge", "To the bottom edge" and "To a floating window". The existing canvas overlay labels ("Zoom in", "Zoom out", "Rotate" and their tooltips) keep their wording and now go through the message catalogue. New status sentences cover moved or unmovable panels and empty or reserved workspace names. Internal identifiers are the `DockEdge` values and `Msg` variants. They are not user-facing.
+- **Reason:** the keyboard alternative to dragging dock tabs that [workspace design](workspace-design.md) calls for. The labels describe the action in ordinary words and contain no product, company or feature brand.
+- **Common-use evidence**, from search-result excerpts on 2026-12-13 (pages not opened in full):
+  - [Visual Studio Code, Custom Layout](https://code.visualstudio.com/docs/configure/custom-layout): "Move Panel Left" and "Move Panel Right" commands for repositioning a panel.
+  - [Teledyne CARIS HPD 6.5 Command Reference, Move Panel](https://docs.teledynecaris.com/docs/6.5/caris%20hpd/CARIS%20HPD/M.066.18.html): a "Move Panel" command.
+  - [Adobe Photoshop help, move panels](https://helpx.adobe.com/ca/photoshop/desktop/get-started/learn-the-basics/move-panels.html): moving panels in a workspace.
+  - [Dockview, Move panels](https://dockview.dev/docs/core/panels/move): moving a panel to the left, right, top or bottom of a group.
+- **Vendor check:** the vendor's legal notices recorded above list Toon Boom, Harmony and its logo as marks. None of the new labels uses them.
+- **Registry checks:** USPTO, EUIPO/TMview and WIPO searches were **not performed**. This environment's network policy refused connections to those registries (unverified).
+- **Decision:** keep the labels for the experimental shell. This is not trademark clearance.
