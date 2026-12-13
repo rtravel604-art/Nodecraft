@@ -1,6 +1,33 @@
-# The allowlist begins with the project licences.
+# Additional dependency licences are proposed in ADR 0003.
 [licenses]
-allow = ["MIT", "Apache-2.0"]
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "Zlib", "BSL-1.0", "ISC", "Unicode-3.0"]
+
+# AccessKit sources include files derived from Chromium under a BSD-style
+# licence that the published package metadata does not declare (ADR 0003).
+[[licenses.clarify]]
+crate = "accesskit"
+expression = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+license-files = []
+
+[[licenses.clarify]]
+crate = "accesskit_consumer"
+expression = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+license-files = []
+
+[[licenses.clarify]]
+crate = "accesskit_atspi_common"
+expression = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+license-files = []
+
+[[licenses.clarify]]
+crate = "accesskit_macos"
+expression = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+license-files = []
+
+[[licenses.clarify]]
+crate = "accesskit_windows"
+expression = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+license-files = []
 
 [sources]
 unknown-registry = "deny"
