@@ -1,0 +1,11 @@
+[package]
+name = "nc_ui_model"
+description = "Prototype view-models for the Nodecraft UI (toolkit-free)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

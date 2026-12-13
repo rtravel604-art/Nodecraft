@@ -1,0 +1,30 @@
+# PROTOTYPE ONLY. This is a separate Cargo workspace for the native UI
+# prototype. It is not part of Nodecraft's production workspace and does not
+# edit real documents. See README.md.
+[workspace]
+resolver = "3"
+members = ["crates/nc_theme", "crates/nc_ui_model", "crates/nc_shell"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+rust-version = "1.95"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[workspace.dependencies]
+nc_theme = { path = "crates/nc_theme" }
+nc_ui_model = { path = "crates/nc_ui_model" }
+eframe = { version = "0.38.0", default-features = false, features = ["accesskit", "clipboard", "glow", "wayland", "x11"] }
+egui_dock = { version = "0.23.0", default-features = false }

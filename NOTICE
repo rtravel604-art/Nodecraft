@@ -1,0 +1,25 @@
+# Native UI prototype third-party notices
+
+The following source and licence records accompany the experimental UI shell. The notices and copyright statements for the retained texts are in the linked directories. The root [licence decision](docs/adr/0003-native-ui-toolkit.md) is proposed.
+
+| Component | Source package | Reported expression | Retained licence material |
+|---|---|---|---|
+| egui and eframe 0.38.0 | [egui upstream revision](https://github.com/emilk/egui/tree/21a8dcf42b84f2e8cbdcfd8b2b414488535d0d67) | `MIT OR Apache-2.0` | [egui and eframe](licenses/prototype/egui-0.38.0) |
+| egui_dock 0.23.0 | [published release](https://docs.rs/crate/egui_dock/0.23.0) | `MIT` | [Upstream notice](https://github.com/anhosh/egui_dock/blob/main/LICENSE). Confirm against the source archive at the locked version. |
+| foldhash 0.1.5 / 0.2.0 | [foldhash-0.1.5](https://crates.io/crates/foldhash/0.1.5), [foldhash-0.2.0](https://crates.io/crates/foldhash/0.2.0) | `Zlib` | [foldhash-0.1.5](licenses/prototype/foldhash-0.1.5), [foldhash-0.2.0](licenses/prototype/foldhash-0.2.0) |
+| slotmap 1.1.1 | [slotmap-1.1.1](https://crates.io/crates/slotmap/1.1.1) | `Zlib` | [slotmap-1.1.1](licenses/prototype/slotmap-1.1.1) |
+| zlib-rs 0.6.9 | [zlib-rs-0.6.9](https://crates.io/crates/zlib-rs/0.6.9) | `Zlib` | [zlib-rs-0.6.9](licenses/prototype/zlib-rs-0.6.9) |
+| clipboard-win 5.5.0 | [clipboard-win-5.5.0](https://crates.io/crates/clipboard-win/5.5.0) | `BSL-1.0` | [clipboard-win-5.5.0](licenses/prototype/clipboard-win-5.5.0) |
+| error-code 3.4.0 | [error-code-3.4.0](https://crates.io/crates/error-code/3.4.0) | `BSL-1.0` | [error-code-3.4.0](licenses/prototype/error-code-3.4.0) |
+| libloading 0.8.9 | [libloading-0.8.9](https://crates.io/crates/libloading/0.8.9) | `ISC` | [libloading-0.8.9](licenses/prototype/libloading-0.8.9) |
+| yoke 0.8.4 | [yoke-0.8.4](https://crates.io/crates/yoke/0.8.4) | `Unicode-3.0` | [yoke-0.8.4](licenses/prototype/yoke-0.8.4) |
+| zerofrom 0.1.8 | [zerofrom-0.1.8](https://crates.io/crates/zerofrom/0.1.8) | `Unicode-3.0` | [zerofrom-0.1.8](licenses/prototype/zerofrom-0.1.8) |
+| unicode-ident 1.0.27 | [unicode-ident-1.0.27](https://crates.io/crates/unicode-ident/1.0.27) | `(MIT OR Apache-2.0) AND Unicode-3.0` | [unicode-ident-1.0.27](licenses/prototype/unicode-ident-1.0.27) |
+| unicode-properties 0.1.5 | [unicode-properties-0.1.5](https://crates.io/crates/unicode-properties/0.1.5) | `(MIT OR Apache-2.0) AND Unicode-3.0` | [unicode-properties-0.1.5](licenses/prototype/unicode-properties-0.1.5) |
+| zerocopy 0.8.66 | [zerocopy-0.8.66](https://crates.io/crates/zerocopy/0.8.66) | `BSD-2-Clause OR Apache-2.0 OR MIT` | [zerocopy-0.8.66](licenses/prototype/zerocopy-0.8.66) |
+| num_enum 0.7.6 | [num_enum-0.7.6](https://crates.io/crates/num_enum/0.7.6) | `BSD-3-Clause OR MIT OR Apache-2.0` | [num_enum-0.7.6](licenses/prototype/num_enum-0.7.6) |
+| moxcms 0.8.2 and pxfm 0.2.1 | [moxcms](https://github.com/awxkee/moxcms/tree/0.8.2), [pxfm](https://github.com/awxkee/pxfm/tree/0.2.1) | `BSD-3-Clause OR Apache-2.0` | Exact Apache-2.0 release texts and any applicable notices remain to be confirmed. |
+
+The clipboard-win text was retrieved from the source revision recorded in version 5.5.0's package metadata, [a71229f](https://github.com/DoumanAsh/clipboard-win/blob/a71229f8eab05000491982a0e6b4b3e66b3e0c6c/LICENSE). Trailing whitespace was normalized in the two retained zerocopy MIT and Apache notices and in the zlib-rs licence. The lockfile includes optional and platform-specific packages. The complete record of active transitive dependencies, applicable licences and notices is pending cross-target resolution.
+
+See prototypes/ui-shell/DEPENDENCIES.md for per-component sources, declared licence evidence and the top-level upstream files identified so far.

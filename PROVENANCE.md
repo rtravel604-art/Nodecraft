@@ -40,3 +40,11 @@ No application implementation or verification is attested by this initial record
 ## Repository privacy controls
 
 The retired local scanner and Git hooks were independently authored for Nodecraft. The test harness generated synthetic examples and disposable repositories. ATTRIBUTION.md retains the fixture record. See [ADR 0002](docs/adr/0002-repository-privacy-v1.md) for the historical design and [the manual checklist](docs/privacy.md) for current practice.
+
+## Experimental UI prototype (issue #9)
+
+The reviewed implementation was introduced in `a494030593151e2f87cd7de00207c94fa4166109` before issue #9 was assigned. The current head adds a follow-up commit, `65b4d70ab6afaa3a888fa2f21b722ececacb7d71`, with keyboard navigation and panning changes. The artifact review covered the introduced design documents, toolkit sources and manifests, code-generated icon paths, theme tokens, demonstration scene, and synthetic Rust test inputs. The introduced paths contained source, manifests and documentation. No packaged reference screenshots, proprietary assets, binaries or legacy application source were identified in those paths.
+
+The paths and formulas for the icon shapes and demo strokes are present in the implementation. Tests use constructed scenes, layouts and inputs, including synthetic selections and stroke coordinates. The authoring history of the design, original reference-access method, and any required role separation remain unverified. The available artifacts alone do not establish those facts. The prototype incorporates no findings from operating a reference application during this review.
+
+Public framework research sources and their scope are recorded in [the evaluation](docs/ui-framework-evaluation.md). Dependency source records and licence texts are listed in [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE). Review under the approved root dependency policy is pending the decision on ADR 0003.
