@@ -3,7 +3,7 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2, pos2, vec2};
 use nc_ui_model::i18n::Msg;
 use nc_ui_model::scene::{SceneCommand, Stroke as SceneStroke, strokes_hit};
-use nc_ui_model::tools::ToolId;
+use nc_ui_model::tools::{PencilSettings, ToolId};
 
 use crate::app::{Intent, PanelCtx};
 use crate::icons::{ButtonState, Icon, icon_button};
@@ -82,6 +82,12 @@ impl CanvasView {
 
 fn rgba(c: [u8; 4]) -> Color32 {
     Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])
+}
+
+fn pencil_rgba(settings: &PencilSettings) -> [u8; 4] {
+    let [r, g, b, alpha] = settings.colour.0;
+    let opacity = settings.opacity_pct.clamp(0.0, 100.0) / 100.0;
+    [r, g, b, (f32::from(alpha) * opacity).round() as u8]
 }
 
 pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
@@ -205,12 +211,10 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
         && points.len() >= 2
     {
         let s = &ctx.tools.settings.pencil;
-        let alpha = (s.opacity_pct.clamp(0.0, 100.0) / 100.0 * 255.0) as u8;
-        let [r, g, b, _] = s.colour.0;
         let stroke = SceneStroke {
             points: smooth(&points, s.smoothing),
             width: s.size,
-            rgba: [r, g, b, alpha],
+            rgba: pencil_rgba(s),
         };
         ctx.intents.push(Intent::Scene(SceneCommand::AddStroke {
             layer: layer.id,
@@ -242,7 +246,10 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     if let Some(points) = &ctx.canvas.in_progress {
         let s = &ctx.tools.settings.pencil;
         let pts: Vec<Pos2> = points.iter().map(|p| ctx.canvas.to_screen(center, *p)).collect();
-        painter.add(Shape::line(pts, Stroke::new((s.size * ctx.canvas.zoom).max(1.0), rgba(s.colour.0))));
+        painter.add(Shape::line(
+            pts,
+            Stroke::new((s.size * ctx.canvas.zoom).max(1.0), rgba(pencil_rgba(s))),
+        ));
     }
     // Camera frame border: dark and light double line, visible on both backgrounds.
     painter.add(Shape::closed_line(cam.clone(), Stroke::new(3.0, c(col.border_strong))));

@@ -1200,6 +1200,55 @@ mod tests {
     }
 
     #[test]
+    fn pencil_preview_and_committed_stroke_combine_both_opacity_settings() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Pencil);
+        app.tools.settings.pencil.colour.0 = [125, 80, 195, 160];
+        app.tools.settings.pencil.opacity_pct = 25.0;
+
+        let rect = canvas_rect(&mut app, &ctx);
+        let from = rect.center();
+        let to = from + egui::vec2(32.0, 25.0);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let mut press = input();
+        press.events = vec![egui::Event::PointerMoved(from), button(from, true)];
+        let _ = frame(&ctx, &mut app, press);
+        let mut motion = input();
+        motion.events.push(egui::Event::PointerMoved(from.lerp(to, 0.5)));
+        let _ = frame(&ctx, &mut app, motion);
+        let mut motion = input();
+        motion.events.push(egui::Event::PointerMoved(to));
+        let preview = frame(&ctx, &mut app, motion);
+
+        let mut release = input();
+        release.events.push(button(to, false));
+        let _ = frame(&ctx, &mut app, release);
+        let stroke = app
+            .rows
+            .active
+            .and_then(|id| app.scene.layer(id))
+            .and_then(|layer| layer.drawing_at(0).and_then(|id| layer.drawings.get(&id)))
+            .and_then(|strokes| strokes.last());
+        let expected = [125, 80, 195, 40];
+        assert_eq!(stroke.map(|stroke| stroke.rgba), Some(expected));
+
+        let color = egui::Color32::from_rgba_unmultiplied(125, 80, 195, 40);
+        assert!(
+            preview.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Path(path)
+                if !path.closed && matches!(path.stroke.color, egui::epaint::ColorMode::Solid(c) if c == color))
+            }),
+            "the stroke preview must use the same effective color as the committed stroke"
+        );
+    }
+
+    #[test]
     fn eraser_leaves_hidden_layers_untouched() {
         let ctx = ctx_with_fonts();
         let mut app = ShellApp::new(&ctx, options());
