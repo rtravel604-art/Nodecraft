@@ -1418,6 +1418,87 @@ mod tests {
         }
     }
 
+    /// The whole area of the dock group showing `panel`, and its panel body.
+    fn group_rects(app: &mut ShellApp, panel: PanelId) -> Option<(egui::Rect, egui::Rect)> {
+        let dock = app.workspaces.current_mut()?;
+        let path = dock.find_tab(&panel)?;
+        match &dock[path.surface][path.node] {
+            egui_dock::Node::Leaf(leaf) => Some((leaf.rect, leaf.viewport)),
+            _ => None,
+        }
+    }
+
+    /// Floats Layers and places its window over the docked Tools group's tab
+    /// strip, as in the native run that found the defect. Returns the strip,
+    /// the floating window's panel body and the resulting accessibility tree.
+    fn layers_floating_over_tools_strip(ctx: &egui::Context, app: &mut ShellApp) -> (egui::Rect, egui::Rect, egui::accesskit::TreeUpdate) {
+        ctx.enable_accesskit();
+        app.handle(Intent::MovePanel(PanelId::Layers, DockEdge::Floating));
+        let _ = frame(ctx, app, input());
+        let (tools, tools_body) = group_rects(app, PanelId::Tools).expect("Tools is docked");
+        let strip = egui::Rect::from_min_max(tools.min, egui::pos2(tools.max.x, tools_body.min.y));
+        let dock = app.workspaces.current_mut().expect("a workspace is open");
+        let surface = dock.find_tab(&PanelId::Layers).map(|p| p.surface);
+        let window = surface.filter(|s| !s.is_main()).and_then(|s| dock.get_window_state_mut(s));
+        window
+            .expect("Layers is in a floating window")
+            .set_position(egui::pos2(strip.min.x, strip.min.y - 40.0));
+        let mut update = None;
+        for _ in 0..3 {
+            let full = frame(ctx, app, input());
+            update = full.platform_output.accesskit_update.or(update);
+        }
+        let (_, layers_body) = group_rects(app, PanelId::Layers).expect("Layers is open");
+        (strip, layers_body, update.expect("an accessibility tree"))
+    }
+
+    /// The one node of the docked Tools tab strip that `is_kind` selects,
+    /// after checking that the floating window covers it.
+    fn tools_strip_node(
+        update: &egui::accesskit::TreeUpdate,
+        strip: egui::Rect,
+        layers_body: egui::Rect,
+        is_kind: impl Fn(&egui::accesskit::Node) -> bool,
+    ) -> &egui::accesskit::Node {
+        let centre = |b: egui::accesskit::Rect| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32);
+        let found: Vec<&egui::accesskit::Node> = update
+            .nodes
+            .iter()
+            .map(|(_, n)| n)
+            .filter(|n| !n.is_hidden() && is_kind(n))
+            .filter(|n| n.bounds().is_some_and(|b| strip.contains(centre(b))))
+            .collect();
+        assert_eq!(found.len(), 1, "expected one such node in the Tools tab strip");
+        let node = found[0];
+        let at = node.bounds().map(centre).expect("bounds");
+        assert!(layers_body.contains(at), "the floating window must cover the node at {at:?}");
+        node
+    }
+
+    #[test]
+    fn a_floating_window_over_a_tab_strip_keeps_the_strip_name() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let (strip, layers_body, update) = layers_floating_over_tools_strip(&ctx, &mut app);
+        let track = tools_strip_node(&update, strip, layers_body, |n| {
+            n.role() == egui::Role::Unknown && n.supports_action(egui::accesskit::Action::Focus)
+        });
+        let tools = PanelId::Tools.title().text(Lang::En);
+        let expected = Msg::A11yTabStrip.text_with(Lang::En, &[("panel", tools)]);
+        assert_eq!(accessible_name(&update, track), expected);
+    }
+
+    #[test]
+    fn a_floating_window_over_a_tab_strip_keeps_the_scroll_bar_name() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let (strip, layers_body, update) = layers_floating_over_tools_strip(&ctx, &mut app);
+        let bar = tools_strip_node(&update, strip, layers_body, |n| n.role() == egui::Role::ScrollBar);
+        let tools = PanelId::Tools.title().text(Lang::En);
+        let expected = Msg::A11yScrollTabs.text_with(Lang::En, &[("panel", tools)]);
+        assert_eq!(accessible_name(&update, bar), expected);
+    }
+
     #[test]
     fn launch_options_reject_unknown_values() {
         let bad = [vec!["--theme", "neon"], vec!["--size", "big"], vec!["--frame"], vec!["--wat"]];

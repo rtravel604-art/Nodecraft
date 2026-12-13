@@ -7,8 +7,11 @@
 //! has a setting for these, so a plugin edits the accessibility tree after the
 //! frame is built and before it reaches the platform (egui's documented use of
 //! `Plugin::output_hook`). Library nodes are recognised by their position in
-//! the dock geometry the shell records each frame, and by the exact English
-//! strings of egui 0.38.0; check both again when upgrading either library.
+//! the dock geometry the shell records each frame, by the floating window (if
+//! any) that contains them in the accessibility tree, and by the exact English
+//! strings of egui 0.38.0; check all three again when upgrading either library.
+
+use std::collections::HashMap;
 
 use eframe::egui::{self, Rect, accesskit};
 use egui_dock::{DockState, Node, NodeIndex};
@@ -57,10 +60,76 @@ struct Group {
     /// The panel area below the tab strip.
     body: Rect,
     panel: String,
+    /// Drawn in a floating window rather than the main dock area.
+    floating: bool,
 }
 
-/// Dock geometry from the last frame, in the order the dock draws it, so later
-/// entries (floating windows) are on top.
+/// The dock surface a library node belongs to. A floating window can lie over
+/// groups of the main dock area, so position alone cannot tell which group
+/// owns a node; the accessibility tree can. egui gives each `egui::Window`,
+/// which egui_dock uses for floating groups, a `Window` node below the tree's
+/// root `Window`, and everything the window draws sits under that node.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Owner {
+    MainArea,
+    /// A floating window, with its bounds when egui reports them.
+    Window(Option<Rect>),
+}
+
+impl Owner {
+    fn owns(self, group: &Group) -> bool {
+        match self {
+            Owner::MainArea => !group.floating,
+            Owner::Window(None) => group.floating,
+            Owner::Window(Some(window)) => group.floating && window.expand(1.0).contains_rect(group.rect),
+        }
+    }
+}
+
+/// Parents and floating-window nodes of one accessibility tree update.
+struct Ancestry {
+    parent: HashMap<accesskit::NodeId, accesskit::NodeId>,
+    /// Every `Window` node that has a parent, with its bounds.
+    windows: HashMap<accesskit::NodeId, Option<Rect>>,
+}
+
+impl Ancestry {
+    fn new(update: &accesskit::TreeUpdate) -> Self {
+        let mut parent = HashMap::new();
+        for (id, node) in &update.nodes {
+            for child in node.children() {
+                parent.insert(*child, *id);
+            }
+        }
+        let windows = update
+            .nodes
+            .iter()
+            .filter(|(id, node)| node.role() == accesskit::Role::Window && parent.contains_key(id))
+            .map(|(id, node)| (*id, node.bounds().map(to_rect)))
+            .collect();
+        Self { parent, windows }
+    }
+
+    /// The nearest floating window above `id`, or the main dock area.
+    fn owner(&self, id: accesskit::NodeId) -> Owner {
+        let mut current = id;
+        // Bounded so a malformed tree with a cycle cannot loop forever.
+        for _ in 0..=self.parent.len() {
+            let Some(&up) = self.parent.get(&current) else { break };
+            if let Some(&bounds) = self.windows.get(&up) {
+                return Owner::Window(bounds);
+            }
+            current = up;
+        }
+        Owner::MainArea
+    }
+}
+
+fn to_rect(b: accesskit::Rect) -> Rect {
+    Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32))
+}
+
+/// Dock geometry from the last frame, in the order the dock draws it.
 #[derive(Clone, Default)]
 pub struct DockRegions {
     lang: Lang,
@@ -114,7 +183,8 @@ impl DockRegions {
     pub fn measure(dock: &DockState<PanelId>, lang: Lang, reach: f32) -> Self {
         let mut out = Self { lang, ..Self::default() };
         let tolerance = reach + 2.0;
-        for (_, surface) in dock.iter_surfaces_indexed() {
+        for (index, surface) in dock.iter_surfaces_indexed() {
+            let floating = !index.is_main();
             let Some(tree) = surface.node_tree() else { continue };
             let nodes: Vec<&Node<PanelId>> = tree.iter().collect();
             for (i, node) in nodes.iter().enumerate() {
@@ -126,6 +196,7 @@ impl DockRegions {
                                 rect: leaf.rect,
                                 body: leaf.viewport,
                                 panel: tab.title().text(lang).to_owned(),
+                                floating,
                             });
                         }
                     }
@@ -159,13 +230,16 @@ impl DockRegions {
         ctx.data_mut(|d| d.insert_temp(regions_id(), self));
     }
 
-    fn group_at(&self, p: egui::Pos2) -> Option<&Group> {
-        self.groups.iter().rev().find(|g| g.rect.contains(p))
+    /// The group at `p` among those `owner` draws. Groups of one surface do
+    /// not overlap, so at most one matches.
+    fn group_at(&self, p: egui::Pos2, owner: Owner) -> Option<&Group> {
+        self.groups.iter().filter(|g| owner.owns(g)).find(|g| g.rect.contains(p))
     }
 
     /// The catalogue name for a library node that has none, if it is one of
-    /// the dock's dividers, scroll bars or tab-strip areas.
-    fn name_for(&self, node: &accesskit::Node) -> Option<String> {
+    /// the dock's dividers, scroll bars or tab-strip areas. `owner` is the
+    /// surface the node belongs to.
+    fn name_for(&self, node: &accesskit::Node, owner: Owner) -> Option<String> {
         let b = node.bounds()?;
         let centre = egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32);
         let lang = self.lang;
@@ -179,7 +253,7 @@ impl DockRegions {
                 )
             }
             accesskit::Role::ScrollBar => {
-                let g = self.group_at(centre)?;
+                let g = self.group_at(centre, owner)?;
                 let msg = if centre.y < g.body.min.y {
                     Msg::A11yScrollTabs
                 } else {
@@ -188,7 +262,7 @@ impl DockRegions {
                 Some(msg.text_with(lang, &[("panel", &g.panel)]))
             }
             accesskit::Role::Unknown if node.supports_action(accesskit::Action::Focus) => {
-                let g = self.group_at(centre).filter(|g| centre.y < g.body.min.y)?;
+                let g = self.group_at(centre, owner).filter(|g| centre.y < g.body.min.y)?;
                 Some(Msg::A11yTabStrip.text_with(lang, &[("panel", &g.panel)]))
             }
             _ => None,
@@ -209,7 +283,8 @@ impl egui::Plugin for ToolkitNames {
             return;
         };
         let regions = ctx.data(|d| d.get_temp::<DockRegions>(regions_id())).unwrap_or_default();
-        for (_, node) in &mut update.nodes {
+        let ancestry = Ancestry::new(update);
+        for (id, node) in &mut update.nodes {
             if node.is_hidden() {
                 continue;
             }
@@ -221,7 +296,7 @@ impl egui::Plugin for ToolkitNames {
                 node.clear_label();
             } else if label.is_empty()
                 && node.labelled_by().is_empty()
-                && let Some(name) = regions.name_for(node)
+                && let Some(name) = regions.name_for(node, ancestry.owner(*id))
             {
                 node.set_label(name);
             }
