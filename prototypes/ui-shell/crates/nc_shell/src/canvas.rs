@@ -104,11 +104,16 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     // --- Navigation -------------------------------------------------------
     if resp.hovered() {
         let (scroll, zoom_delta, mods, pointer) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers, i.pointer.hover_pos()));
+        let notch = ui.ctx().options(|o| o.input_options.line_scroll_speed);
         if let Some(p) = pointer {
             if zoom_delta != 1.0 {
                 ctx.canvas.zoom_at(center, p, zoom_delta);
-            } else if mods.shift && scroll.y != 0.0 {
-                ctx.canvas.rotation += scroll.y.signum() * 5f32.to_radians();
+            } else if mods.shift && scroll != Vec2::ZERO && notch > 0.0 {
+                // egui reports wheel turns made with Shift held as horizontal
+                // scrolling, and spreads each notch over several frames, so
+                // the turn is proportional: each line of scrolling (one notch
+                // on most mouse wheels) rotates the view by 5°.
+                ctx.canvas.rotation += (scroll.x + scroll.y) / notch * 5f32.to_radians();
             } else if scroll.y != 0.0 {
                 ctx.canvas.zoom_at(center, p, (scroll.y * 0.0025).exp());
             }

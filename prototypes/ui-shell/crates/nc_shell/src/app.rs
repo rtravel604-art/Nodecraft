@@ -351,6 +351,13 @@ impl ShellApp {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context, intents: &mut Vec<Intent>) {
+        // A focused text field keeps every key, including its own undo and
+        // redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y). These shortcuts are read before
+        // any panel or dialog is drawn, so taking them here would undo the
+        // scene, or switch workspace behind a dialog, while the user types.
+        if ctx.text_edit_focused() {
+            return;
+        }
         let cmd = Modifiers::COMMAND;
         let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
         if pressed(cmd | Modifiers::SHIFT, Key::Z) || pressed(cmd, Key::Y) {
@@ -369,10 +376,6 @@ impl ShellApp {
             {
                 self.workspaces.current = Slot::Builtin(*kind);
             }
-        }
-        // Single-key shortcuts only when no text field has focus.
-        if ctx.text_edit_focused() {
-            return;
         }
         let events = ctx.input(|i| i.events.clone());
         for e in events {
@@ -1527,6 +1530,188 @@ mod tests {
         let tools = PanelId::Tools.title().text(Lang::En);
         let expected = Msg::A11yScrollTabs.text_with(Lang::En, &[("panel", tools)]);
         assert_eq!(accessible_name(&update, bar), expected);
+    }
+
+    /// Bounds of the first accessibility node with this role and name.
+    fn node_rect(full: &egui::FullOutput, role: egui::Role, name: &str) -> Option<egui::Rect> {
+        let update = full.platform_output.accesskit_update.as_ref()?;
+        let (_, node) = update
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == role && accessible_name(update, n) == name)?;
+        let b = node.bounds()?;
+        Some(egui::Rect::from_min_max(
+            egui::pos2(b.x0 as f32, b.y0 as f32),
+            egui::pos2(b.x1 as f32, b.y1 as f32),
+        ))
+    }
+
+    /// A primary-button click at `at`.
+    fn click(ctx: &egui::Context, app: &mut ShellApp, at: egui::Pos2) {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        for events in [vec![egui::Event::PointerMoved(at)], vec![button(true)], vec![button(false)], vec![]] {
+            let mut i = input();
+            i.events = events;
+            let _ = frame(ctx, app, i);
+        }
+    }
+
+    /// The panels in the group that holds `panel`.
+    fn group_of(app: &mut ShellApp, panel: PanelId) -> Vec<PanelId> {
+        let Some(dock) = app.workspaces.current_mut() else {
+            return Vec::new();
+        };
+        let Some(path) = dock.find_tab(&panel) else { return Vec::new() };
+        match &dock[path.surface][path.node] {
+            egui_dock::Node::Leaf(leaf) => leaf.tabs.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_panel_opened_after_choosing_a_tool_does_not_cover_the_tools() {
+        let ctx = ctx_with_fonts();
+        ctx.enable_accesskit();
+        let mut app = ShellApp::new(&ctx, options());
+        let _ = frame(&ctx, &mut app, input());
+        let full = frame(&ctx, &mut app, input());
+        let eraser = Msg::ToolEraser.text(Lang::En);
+        let Some(button) = node_rect(&full, egui::Role::Button, eraser) else {
+            panic!("no {eraser} button");
+        };
+        click(&ctx, &mut app, button.center());
+        assert_eq!(app.tools.active, ToolId::Eraser, "the click reached the tool strip");
+        // Clicking a tool makes the tool strip the dock's focused group.
+        let tools_group = app
+            .workspaces
+            .current_mut()
+            .and_then(|d| Some((d.find_tab(&PanelId::Tools)?.node_path(), d.focused_leaf()?)));
+        assert!(tools_group.is_some_and(|(tools, focused)| tools == focused));
+
+        app.workspaces.toggle_panel(PanelId::History);
+        assert!(app.workspaces.is_open(PanelId::History));
+        let host = group_of(&mut app, PanelId::History);
+        for kept_clear in [PanelId::MainToolbar, PanelId::Tools, PanelId::Canvas] {
+            assert!(
+                !host.contains(&kept_clear),
+                "History was opened in the group of {kept_clear:?}: {host:?}"
+            );
+        }
+        let full = frame(&ctx, &mut app, input());
+        assert!(
+            node_rect(&full, egui::Role::Button, eraser).is_some(),
+            "the tool buttons stay visible"
+        );
+    }
+
+    #[test]
+    fn shift_scroll_rotates_the_canvas_in_five_degree_steps() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let centre = canvas_rect(&mut app, &ctx).center();
+        let mut i = input();
+        i.events.push(egui::Event::PointerMoved(centre));
+        let _ = frame(&ctx, &mut app, i);
+        let zoom = app.canvas.zoom;
+        let wheel = |delta: egui::Vec2| egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: Modifiers::SHIFT,
+        };
+        // One wheel notch with Shift held, then let egui's smoothing finish.
+        for n in 0..60 {
+            let mut i = input();
+            if n == 0 {
+                i.events.push(egui::Event::ModifiersChanged(Modifiers::SHIFT));
+                i.events.push(wheel(egui::vec2(0.0, 1.0)));
+            }
+            let _ = frame(&ctx, &mut app, i);
+        }
+        let turned = app.canvas.rotation.to_degrees();
+        assert!(
+            (turned.abs() - 5.0).abs() < 0.05,
+            "one Shift+wheel notch turned the view by {turned}°"
+        );
+        assert_eq!(app.canvas.zoom, zoom, "Shift+wheel rotates instead of zooming");
+    }
+
+    fn ctrl(k: Key) -> egui::RawInput {
+        let mut i = input();
+        i.events.push(egui::Event::ModifiersChanged(Modifiers::COMMAND));
+        for pressed in [true, false] {
+            i.events.push(egui::Event::Key {
+                key: k,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            });
+        }
+        i.events.push(egui::Event::ModifiersChanged(Modifiers::NONE));
+        i
+    }
+
+    #[test]
+    fn ctrl_z_in_a_text_field_edits_the_text_not_the_scene() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let _ = frame(&ctx, &mut app, input());
+        app.handle(Intent::NewLayer);
+        let layers = app.scene.layers().len();
+        let Some(id) = app.rows.active else { panic!("no active layer") };
+        app.handle(Intent::StartRename(id));
+        for _ in 0..2 {
+            let _ = frame(&ctx, &mut app, input());
+        }
+        assert!(ctx.text_edit_focused(), "the rename field has focus");
+        let mut i = input();
+        i.events.push(egui::Event::Text("x".into()));
+        let _ = frame(&ctx, &mut app, i);
+        let _ = frame(&ctx, &mut app, ctrl(Key::Z));
+        let _ = frame(&ctx, &mut app, input());
+        assert_eq!(app.scene.layers().len(), layers, "Ctrl+Z while typing must not undo the new layer");
+        assert!(app.renaming.as_ref().is_some_and(|(r, _)| *r == id), "the rename stays open");
+        // Control: with no text field focused, Ctrl+Z undoes the scene.
+        press(&ctx, &mut app, Key::Escape);
+        assert!(app.renaming.is_none() && !ctx.text_edit_focused());
+        let _ = frame(&ctx, &mut app, ctrl(Key::Z));
+        assert_eq!(app.scene.layers().len(), layers - 1, "Ctrl+Z undoes the new layer");
+    }
+
+    #[test]
+    fn pen_pressure_is_not_offered_while_the_canvas_ignores_it() {
+        let ctx = ctx_with_fonts();
+        ctx.enable_accesskit();
+        let mut app = ShellApp::new(&ctx, options());
+        let name = Msg::PenPressure.text(Lang::En);
+        for tool in [ToolId::Pencil, ToolId::Eraser] {
+            app.tools.activate(tool);
+            let _ = frame(&ctx, &mut app, input());
+            let full = frame(&ctx, &mut app, input());
+            let Some(update) = full.platform_output.accesskit_update.as_ref() else {
+                panic!("no accessibility tree");
+            };
+            let Some((_, node)) = update
+                .nodes
+                .iter()
+                .find(|(_, n)| n.role() == egui::Role::CheckBox && accessible_name(update, n) == name)
+            else {
+                panic!("{tool:?}: {name} is not shown");
+            };
+            assert!(node.is_disabled(), "{tool:?}: {name} must not be offered");
+            assert_ne!(
+                node.toggled(),
+                Some(egui::accesskit::Toggled::True),
+                "{tool:?}: {name} must not claim to be on"
+            );
+        }
     }
 
     #[test]

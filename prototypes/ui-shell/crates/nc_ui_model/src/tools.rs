@@ -203,7 +203,8 @@ impl Default for ToolSettings {
                 colour: Rgba([0x22, 0x26, 0x2E, 0xFF]),
                 opacity_pct: 100.0,
                 smoothing: 30.0,
-                pressure: true,
+                // Off until tablet input exists: the canvas ignores pressure.
+                pressure: false,
             },
             eraser: EraserSettings {
                 size: 16.0,

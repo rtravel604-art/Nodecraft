@@ -26,6 +26,13 @@ fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, options: &[(
     });
 }
 
+/// A setting the canvas does not perform yet: shown, but disabled, with the
+/// reason on hover, as for the main toolbar's unavailable commands.
+fn unavailable_checkbox(ui: &mut egui::Ui, value: &mut bool, label: &str, reason: &str) {
+    ui.add_enabled(false, egui::Checkbox::new(value, label))
+        .on_disabled_hover_text(reason);
+}
+
 /// An empty first-column cell. Unlike an empty label it adds nothing to the
 /// accessibility tree.
 fn empty_cell(ui: &mut egui::Ui) {
@@ -142,7 +149,8 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                     ui.add(egui::Slider::new(&mut s.pencil.smoothing, 0.0..=100.0)).labelled_by(l);
                     ui.end_row();
                     empty_cell(ui);
-                    ui.checkbox(&mut s.pencil.pressure, t(Msg::PenPressure));
+                    // No tablet input exists yet, so pressure cannot change size.
+                    unavailable_checkbox(ui, &mut s.pencil.pressure, t(Msg::PenPressure), t(Msg::NotInPrototype));
                     ui.end_row();
                 }
                 ToolId::Eraser => {
@@ -158,7 +166,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                     ui.label(t(mode)).labelled_by(l);
                     ui.end_row();
                     empty_cell(ui);
-                    ui.checkbox(&mut s.eraser.pressure, t(Msg::PenPressure));
+                    unavailable_checkbox(ui, &mut s.eraser.pressure, t(Msg::PenPressure), t(Msg::NotInPrototype));
                     ui.end_row();
                 }
                 ToolId::Paint => {

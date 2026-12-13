@@ -328,21 +328,69 @@ impl WorkspaceManager {
         self.current_mut().is_some_and(|d| d.find_tab(&panel).is_some())
     }
 
-    /// Opens a panel in the focused group, or closes it if already open.
-    /// The workspace's required panels cannot be closed.
+    /// Opens a panel, or closes it if already open. The workspace's required
+    /// panels cannot be closed. See [`open_panel`] for where a panel opens.
     pub fn toggle_panel(&mut self, panel: PanelId) {
-        let required = self.current_kind().required().contains(&panel);
+        let required = self.current_kind().required();
+        let is_required = required.contains(&panel);
         if let Some(d) = self.current_mut() {
             match d.find_tab(&panel) {
-                Some(path) if !required => {
+                Some(path) if !is_required => {
                     d.remove_tab(path);
                 }
                 Some(path) => {
                     let _ = d.set_active_tab(path);
                 }
-                None => d.push_to_focused_leaf(panel),
+                None => open_panel(d, panel, required),
             }
         }
+    }
+}
+
+/// Whether a group can take a newly opened panel as a tab. The toolbars are
+/// only as thick as their buttons, and a required panel such as the canvas
+/// would be hidden behind the new tab, so groups holding either are skipped.
+fn hosts_new_panels(tabs: &[PanelId], required: &[PanelId]) -> bool {
+    !tabs
+        .iter()
+        .any(|t| matches!(t, PanelId::MainToolbar | PanelId::Tools) || required.contains(t))
+}
+
+/// Opens `panel` as the active tab of the focused group when that group can
+/// take it. Clicking anywhere in a group focuses it, so after choosing a tool
+/// the focused group is usually the tool strip; the panel then opens in the
+/// Tool Properties group, else in the first suitable group of the main area,
+/// else in a new group at the right edge.
+fn open_panel(dock: &mut DockState<PanelId>, panel: PanelId, required: &[PanelId]) {
+    let suits = |dock: &DockState<PanelId>, path: egui_dock::NodePath| match &dock[path.surface][path.node] {
+        Node::Leaf(leaf) => hosts_new_panels(&leaf.tabs, required),
+        _ => false,
+    };
+    let focused = dock.focused_leaf().filter(|path| suits(dock, *path));
+    let beside_properties = dock
+        .find_tab(&PanelId::ToolProps)
+        .map(|path| path.node_path())
+        .filter(|path| suits(dock, *path));
+    let first_main = dock
+        .iter_leaves()
+        .find(|(path, leaf)| path.surface == SurfaceIndex::main() && hosts_new_panels(&leaf.tabs, required))
+        .map(|(path, _)| path);
+    match focused.or(beside_properties).or(first_main) {
+        Some(path) => {
+            dock.set_focused_node_and_surface(path);
+            dock.push_to_focused_leaf(panel);
+        }
+        None => {
+            let tree = dock.main_surface_mut();
+            if tree.is_empty() {
+                *tree = Tree::new(vec![panel]);
+            } else {
+                tree.split_right(NodeIndex::root(), EDGE_KEEP, vec![panel]);
+            }
+        }
+    }
+    if let Some(path) = dock.find_tab(&panel) {
+        let _ = dock.set_active_tab(path);
     }
 }
 
