@@ -110,11 +110,12 @@ pub struct PencilSettings {
     pub pressure: bool,
 }
 
+/// How the eraser removes artwork. The canvas performs whole-stroke erasing
+/// only; other modes are added together with their canvas behaviour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum EraseMode {
     #[default]
     WholeStroke,
-    Partial,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -251,10 +252,10 @@ mod tests {
         state.activate(ToolId::Pencil);
         state.settings.pencil.size = 12.5;
         state.activate(ToolId::Eraser);
-        state.settings.eraser.mode = EraseMode::Partial;
+        state.settings.eraser.size = 64.0;
         state.activate(ToolId::Paint);
         state.activate(ToolId::Pencil);
         assert_eq!(state.settings.pencil.size, 12.5);
-        assert_eq!(state.settings.eraser.mode, EraseMode::Partial);
+        assert_eq!(state.settings.eraser.size, 64.0);
     }
 }

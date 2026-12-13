@@ -1303,16 +1303,46 @@ mod tests {
     fn a_list_choice_made_from_the_keyboard_closes_the_list() {
         let ctx = ctx_with_fonts();
         let mut app = ShellApp::new(&ctx, options());
-        app.tools.active = ToolId::Eraser;
+        app.tools.active = ToolId::Paint;
         // The list is reached by the name of its visible label.
-        let _ = tab_to(&mut app, &ctx, Msg::EraseMode.text(Lang::En));
+        let _ = tab_to(&mut app, &ctx, Msg::FillMode.text(Lang::En));
         press(&ctx, &mut app, Key::Enter);
-        let _ = tab_to(&mut app, &ctx, Msg::ErasePartial.text(Lang::En));
+        let _ = tab_to(&mut app, &ctx, Msg::FillRecolour.text(Lang::En));
         press(&ctx, &mut app, Key::Enter);
-        assert_eq!(app.tools.settings.eraser.mode, nc_ui_model::tools::EraseMode::Partial);
+        assert_eq!(app.tools.settings.paint.mode, nc_ui_model::tools::FillMode::Recolour);
         let full = frame(&ctx, &mut app, input());
         let open_lists = frame_nodes(&full).iter().filter(|(role, _)| *role == egui::Role::ListBox).count();
         assert_eq!(open_lists, 0, "choosing an option must close the list");
+    }
+
+    /// Regression: the eraser panel offered "Partial" erasing, but the canvas
+    /// still removed whole strokes. The panel may only show the erasing the
+    /// canvas performs, so the mode is displayed rather than offered.
+    #[test]
+    fn the_eraser_panel_offers_no_mode_the_canvas_does_not_perform() {
+        let ctx = ctx_with_fonts();
+        ctx.enable_accesskit();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.active = ToolId::Eraser;
+        let _ = frame(&ctx, &mut app, input());
+        let full = frame(&ctx, &mut app, input());
+        let Some(update) = full.platform_output.accesskit_update.as_ref() else {
+            panic!("no accessibility tree");
+        };
+        let label = Msg::EraseMode.text(Lang::En);
+        let Some((label_id, _)) = update.nodes.iter().find(|(_, n)| n.label().or(n.value()) == Some(label)) else {
+            panic!("{label} is not shown");
+        };
+        let row: Vec<_> = update.nodes.iter().filter(|(_, n)| n.labelled_by().contains(label_id)).collect();
+        let [(_, mode)] = row.as_slice() else {
+            panic!("expected one value for {label}, found {}", row.len());
+        };
+        assert_ne!(
+            mode.role(),
+            egui::Role::ComboBox,
+            "the eraser must not offer modes the canvas does not perform"
+        );
+        assert_eq!(mode.label().or(mode.value()), Some(Msg::EraseWholeStroke.text(Lang::En)));
     }
 
     #[test]

@@ -151,16 +151,11 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                         .labelled_by(l);
                     ui.end_row();
                     let l = ui.label(t(Msg::EraseMode)).id;
-                    choice(
-                        ui,
-                        "erase_mode",
-                        l,
-                        &mut s.eraser.mode,
-                        &[
-                            (EraseMode::WholeStroke, t(Msg::EraseWholeStroke)),
-                            (EraseMode::Partial, t(Msg::ErasePartial)),
-                        ],
-                    );
+                    // The canvas erases whole strokes only, so the mode is shown, not offered.
+                    let mode = match s.eraser.mode {
+                        EraseMode::WholeStroke => Msg::EraseWholeStroke,
+                    };
+                    ui.label(t(mode)).labelled_by(l);
                     ui.end_row();
                     empty_cell(ui);
                     ui.checkbox(&mut s.eraser.pressure, t(Msg::PenPressure));
