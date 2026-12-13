@@ -36,11 +36,11 @@ The first review of this ADR said that unresolved third-party terms block only b
    - egui-winit depends on accesskit_winit with that crate's default features, which turn on `winit/wayland`;
    - eframe's Glow backend always turns on glutin's `egl` feature.
 
-   Option D below shows that changing only those two manifests produces the required configuration.
+   Option D is a candidate configuration. F8 records the limits of the earlier experiment.
 3. **Interim status.** Until one of the routes in "Options" is approved and in place:
-   - the prototype's current configuration is BLOCKED for merge on Linux and Windows;
+   - the current configuration in [PR #12](https://github.com/rtravel604-art/Nodecraft/pull/12) (Option A, `66a4959`) is BLOCKED for merge on Linux and Windows;
    - macOS has open legal questions but no confirmed prohibition.
-4. **Root licence policy.** These entries are unchanged by this revision; Option D was re-checked and still needs every one:
+4. **Root licence policy.** The earlier Option D review reported the same requirements. These entries remain proposed:
    - Add `BSD-3-Clause`, `Zlib`, `BSL-1.0`, `ISC` and `Unicode-3.0` to the root allow-list. All five are on the Craft list.
    - Add `[[licenses.clarify]]` entries giving `(MIT OR Apache-2.0) AND BSD-3-Clause` for accesskit, accesskit_consumer, accesskit_atspi_common, accesskit_macos and accesskit_windows.
    - Do not add `BSD-2-Clause`.
@@ -50,10 +50,7 @@ The first review of this ADR said that unresolved third-party terms block only b
    - The prototype is a separate Cargo workspace under `prototypes/`, and production crates do not depend on it.
    - Workspace lints forbid `unsafe` in Nodecraft code. Dependencies' own `unsafe` is outside that rule.
    - Document editing goes through registered commands once R-002 and R-006 provide them.
-6. **Scope of approval.** Approving this ADR would approve:
-   - the toolkit;
-   - the required configuration in item 2;
-   - the root policy in item 4.
+6. **Scope of approval.** The proposal covers the toolkit and the required configuration in item 2. The root policy in item 4 requires explicit maintainer approval under G1. Selecting the toolkit alone grants no policy change.
 
    It would not approve Wayland protocol bindings, EGL bindings, any licence outside the Craft list, or a binary release (AGENTS.md section 2.8).
 
@@ -118,7 +115,9 @@ Each fact was checked against the sources above or against the built binary.
   - It does not match `MIT-Khronos-old`, which requires a "MODIFICATIONS TO THIS FILE…" paragraph that `egl.xml` lacks.
 
   No SPDX identifier was found, so the notice would need a `LicenseRef`, which is not on the Craft list. The official SPDX matching tools were not run (UNVERIFIED).
-- **F8. Option D works on Linux.** In a scratch copy of the prototype, only the two published manifests were changed (accesskit_winit without default features; smithay-clipboard moved under `wayland`; `egl` moved under `wayland`), and eframe's `wayland` feature was dropped.
+- **F8. Earlier Option D scratch experiment.** The reported prototype used egui and eframe 0.38.0 with egui_dock 0.23.0. The eframe features were `accesskit`, `clipboard`, `glow` and `x11`, with `wayland` omitted. The scratch egui-winit 0.38.0 manifest disabled accesskit_winit defaults and gated smithay-clipboard on `wayland`. The scratch eframe manifest gated glutin's `egl` on `wayland`.
+
+  The earlier review reported these target dependency graphs:
 
   | Target | Packages | Wayland, smithay, sctk or glutin_egl_sys |
   |---|---|---|
@@ -126,8 +125,8 @@ Each fact was checked against the sources above or against the built binary.
   | Windows | 127 | no glutin_egl_sys |
   | macOS | unchanged | |
 
-  On Linux the spike was built and run:
-  - **Build, tests, licences:** the release build passed, all 59 tests passed, and cargo-deny with the proposed policy exited 0 on all three targets.
+  Only Linux x86_64 had native evidence:
+  - **Build and tests:** the release build and all 59 tests passed in the scratch copy.
   - **Native run (Xvfb, AT-SPI):**
     - the window opened at 1600×900 and rendered through GLX;
     - the AccessKit tree had 106 nodes;
@@ -141,7 +140,7 @@ Each fact was checked against the sources above or against the built binary.
   - Its chain is accesskit_macos 0.27.3 (the newest release) → objc2-app-kit 0.2.2 (`NSAccessibility`) → objc2-foundation 0.2.2 → dispatch.
 - **F10. The objc2 licence document states an uncertainty.** The document shared by the objc2 0.3 / 0.6 crates says they are "(usually automatically) derived from Apple SDKs" and that "it is unclear whether distributing derived works such as these crates are allowed". It also says that using the crates requires Xcode, whose licence the user has already accepted. This is upstream's own uncertainty, not a confirmed restriction. The objc2 0.2 / 0.5 generation makes no such statement.
 - **F11. AccessKit contains Chromium-derived code.** accesskit, accesskit_consumer, accesskit_atspi_common, accesskit_macos and accesskit_windows contain files derived from Chromium under BSD-3-Clause, as the upstream `LICENSE.chromium` states at the revision each archive records. The published metadata declares only `MIT OR Apache-2.0`, and the archives omit that licence. Hence the clarify entries; without `BSD-3-Clause`, cargo-deny reports 3 errors on each target.
-- **F12. khronos_api embeds every registry.** khronos_api 3.1.0 includes all of its registries (GL, EGL, WGL, GLX, ANGLE and WebGL) as constants. Under option D they are compiled into the GLX and WGL build scripts but not into the shipped binary.
+- **F12. khronos_api embeds every registry.** khronos_api 3.1.0 includes all of its registries (GL, EGL, WGL, GLX, ANGLE and WebGL) as constants. The earlier review classified these as build-script inputs for GLX and WGL. Their exclusion from a Windows executable remains unverified. L5 remains open.
 - **F13. The toolkit leaves some controls unnamed or English-only.** In egui 0.38.0 and egui_dock 0.23.0:
   - egui_dock's dividers, its tab-strip scroll handle and scroll track, and egui's scroll bars have no accessible name;
   - egui names the eight floating-window resize handles and every colour button in English, with no setting to change them;
@@ -212,7 +211,9 @@ The following packages need no extra identifier, because an MIT or Apache-2.0 op
 
 ### cargo-deny results
 
-These runs used cargo-deny 0.22.3 with `--offline`, `check licenses bans sources`, and advisory database revision `9af89d8` (2026-12-11).
+The earlier review used cargo-deny 0.22.3 with `--offline` and advisory database revision `9af89d8` (2026-12-11). Option A used `check licenses bans sources`. The Option D rows report licence checks only.
+
+**Rerun status (issue #10).** The exact scratch manifest diffs, source revision and matching Option D lockfile were unavailable for this revision. PR #12 supplies Option A. No interim patch has been approved. No locked Option D checks were rerun on any target. The table preserves historical results only.
 
 | Policy | Windows x86_64 | Linux x86_64 | macOS aarch64 | macOS x86_64 |
 |---|---|---|---|---|
@@ -235,13 +236,16 @@ A passing cargo-deny result does not establish compliance. cargo-deny checks dec
 
 Each gate must be met, or an authorised decision recorded, before the prototype or any production crate that depends on this toolkit merges.
 
-1. **G1 – Approval:** a maintainer approves and merges this ADR, including the root `deny.toml` change.
+1. **G1 – Approval (open):** a maintainer must explicitly approve the root `deny.toml` additions and AccessKit clarifications and merge this ADR before the policy takes effect.
 2. **G2 – No LGPL-derived code:** no build configuration used by Nodecraft compiles or links code generated from LGPL-2.1-or-later material. Verify by:
    - the absence of wayland-protocols-plasma and wayland-protocols-misc in `cargo tree` for every supported target;
    - a binary string check.
 
    The alternative is a recorded maintainer decision under AGENTS.md 2.5, informed by legal review on L1. This ADR cannot make that decision.
-3. **G3 – Craft list only:** no compiled or linked material uses an identifier missing from the Craft list (MIT-CMU, HPND-sell-variant, a Khronos `LicenseRef`) unless the Craft standard is first amended. Option D meets G2 and G3 for Linux and Windows.
+3. **G3 – Craft list only (open):** no compiled or linked material uses an identifier missing from the Craft list (MIT-CMU, HPND-sell-variant, a Khronos `LicenseRef`) unless the Craft standard is first amended. G2 and G3 remain open for the configuration proposed for adoption.
+   - **Linux x86_64:** F8 covers the earlier X11/GLX scratch build under Xvfb, its tests, AT-SPI inspection and limited binary checks. Repeat the graph and binary checks on the approved locked configuration. XWayland remains untested.
+   - **Windows x86_64:** the earlier 127-package graph omitted `glutin_egl_sys`. Only graph and licence evidence exists. Build and test the locked WGL configuration natively, inspect the resulting binary and linked material for G2 and G3, then verify startup, rendering, keyboard operation, AccessKit and screen-reader behaviour under G7.
+   - **Both targets:** review generated material and build-time registry inputs (F12, L5). A clean graph or a successful runtime check alone cannot close the licence findings.
 4. **G4 – Option D route:** a maintainer chooses one of the three routes for option D and records it in issue #10.
 5. **G5 – Post-merge licence check:** run `cargo deny check` with the merged root policy for Windows, Linux and macOS against the prototype lockfile, and record the results in the prototype PR. Once R-003 CI exists, it runs this check.
 6. **G6 – macOS:** answer L3 and L4 before macOS is listed as supported, and in any case before distribution.
