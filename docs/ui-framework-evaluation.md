@@ -49,6 +49,8 @@ The versions and evaluation claims below come from the original 2026-12-12 revie
 
 [ADR 0003](adr/0003-native-ui-toolkit.md) records the proposed root policy, exact versions, alternatives, and representative paths from the actual prototype lockfile. The checks in the original evaluation used a separate configuration with default features. They are historical and do not establish the selected build's licence requirements.
 
+The 2026-12-13 review of the selected build found material inside packages that cargo-deny does not check: Chromium-derived AccessKit code under BSD-3-Clause, Wayland protocol definitions under LGPL-2.1-or-later on Linux, a Khronos notice in the EGL registry on Windows and Linux, and an Apple SDK statement in the macOS bindings. ADR 0003 lists them as release blockers. Other toolkits built on winit with Wayland support may reach the same protocol packages; that was not checked for the alternatives above.
+
 The prototype uses an installed font at runtime. The build disables eframe defaults and does not enable bundled fonts.
 
 ## 4. Where the prototype would live
