@@ -50,7 +50,7 @@ Use a deterministic CPU reference renderer and plan GPU acceleration for interac
 
 Provide an original native Rust interface without web views. The interface should manage tools, drawing views, properties, palettes, timelines, exposure sheets and node graphs while delegating document operations to the engine.
 
-Plan for accessibility, localization and supported input devices. Specific UI and graphics libraries remain undecided.
+Plan for accessibility, localization and supported input devices. [ADR 0003](adr/0003-native-ui-toolkit.md) proposes a native toolkit and licence decision. The experimental workspace provides a separate implementation of selected interface behaviours for evaluation. The production architecture and graphics decision remain subject to their planned gates.
 
 ### Headless operation
 

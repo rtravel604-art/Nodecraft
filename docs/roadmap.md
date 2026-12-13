@@ -14,7 +14,7 @@ Scope: [parity.md](parity.md). Design: [architecture.md](architecture.md). Follo
 
 ## 2. Milestones
 
-All milestones are planned; no application implementation or readiness is claimed. Existing governance work is not counted as application progress.
+All milestones are planned; no application implementation or readiness is claimed. Existing governance work is excluded from application progress. [ADR 0003](adr/0003-native-ui-toolkit.md) and the experimental UI review in issue #9 inform R-009 and F-001. R-002, R-003, R-009 and F-001 remain planned.
 
 | ID | Milestone | Completion target |
 |---|---|---|
