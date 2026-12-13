@@ -1,6 +1,6 @@
 # Vendored egui crates (temporary)
 
-PROTOTYPE ONLY. These are copies of two crates.io packages with changed manifests. They let the prototype build without Wayland protocol bindings or EGL bindings while keeping AccessKit. This is option D, route 2, in [ADR 0003](../../../docs/adr/0003-native-ui-toolkit.md). Using this route needs maintainer approval, recorded in issue #10 (gate G4).
+PROTOTYPE ONLY. These are copies of two crates.io packages with changed manifests. They let the prototype build without Wayland protocol bindings or EGL bindings while keeping AccessKit. This is option D, route 2, in [ADR 0003](../../../docs/adr/0003-native-ui-toolkit.md). The maintainer approved this route on 2026-12-13 ([decision on issue #10](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072), gate G4), on these conditions: the copies keep their copyright notices and licence texts, `ATTRIBUTION.md` records their source and upstream revision, each changed file carries a change notice, and the copies are removed once an egui release makes the same changes. The approval does not cover native Wayland support.
 
 ## What is here
 
