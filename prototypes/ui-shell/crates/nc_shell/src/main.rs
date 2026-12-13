@@ -62,3 +62,28 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod build_policy_tests {
+    /// ADR 0003 option D (gates G2 and G3): no target may build Wayland
+    /// protocol bindings or the Smithay toolkit. Cargo.lock lists every package
+    /// any target can build, so this catches a feature or dependency update that
+    /// brings them back. EGL bindings cannot be checked here: glutin needs them
+    /// on Android, so they stay in Cargo.lock; `cargo tree -i glutin_egl_sys`
+    /// for each supported target shows they are not built (see README.md).
+    #[test]
+    fn the_lockfile_has_no_wayland_bindings() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock");
+        let lock = std::fs::read_to_string(path).expect("the workspace lockfile is readable");
+        let names: Vec<&str> = lock
+            .lines()
+            .filter_map(|l| l.strip_prefix("name = \"")?.strip_suffix('"'))
+            .collect();
+        assert!(names.contains(&"eframe"), "not a Cargo.lock for this workspace");
+        let banned: Vec<&str> = names
+            .into_iter()
+            .filter(|n| n.starts_with("wayland-") || n.starts_with("smithay-"))
+            .collect();
+        assert!(banned.is_empty(), "Cargo.lock lists {banned:?}");
+    }
+}

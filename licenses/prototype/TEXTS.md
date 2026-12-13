@@ -4,32 +4,26 @@ Each file in [`texts/`](texts) is a third-party licence, copyright or notice fil
 
 | Text | Original SHA-256 | Retained SHA-256 | Used by |
 |---|---|---|---|
-| [`01c266bced4a-COPYING`](texts/01c266bced4a-COPYING) | `01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f` | same | memchr@2.8.4 |
 | [`01e533bd94e8-LICENSE-ZLIB`](texts/01e533bd94e8-LICENSE-ZLIB) | `01e533bd94e8f1c32b2c2531e2c398de7d35d7804add3d574b4e1fe581d53537` | same | cursor-icon@1.2.0 |
 | [`025436edff4c-LICENSE-MIT`](texts/025436edff4c-LICENSE-MIT) | `025436edff4cfcdde17a5811fdea78892d8482efd1abdec5a17872d07a4f2112` | same | flate2@1.1.11 |
 | [`0444c6991eea-LICENSE-MIT`](texts/0444c6991eea-LICENSE-MIT) | `0444c6991eead6822f7b9102e654448d51624431119546492e8b231db42c48bb` | same | ahash@0.8.17 |
-| [`04ea4849dba9-LICENSE-APACHE`](texts/04ea4849dba9-LICENSE-APACHE) | `04ea4849dba9dcae07113850c6f1b1a69052c625210639914eee352023f750ad` | same | memmap2@0.9.12 |
 | [`058f01fe1816-LICENSE-MIT`](texts/058f01fe1816-LICENSE-MIT) | `058f01fe181608d027fcde7e528fc03ea3cf90f30903c407644b0a9bbc54f500` | same | quick-error@2.0.1 |
 | [`074e6e32c86a-LICENSE-APACHE`](texts/074e6e32c86a-LICENSE-APACHE) | `074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff` | same | document-features@0.2.12 |
 | [`0a54e647fe54-LICENSE-ZLIB.md`](texts/0a54e647fe54-LICENSE-ZLIB.md) | `0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39` | same | miniz_oxide@0.8.9, miniz_oxide@0.9.1 |
 | [`0ab4d106b6fa-LICENSE`](texts/0ab4d106b6fa-LICENSE) | `0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38` | same | phf@0.14.0, phf_generator@0.14.0, phf_macros@0.14.0, phf_shared@0.14.0 |
 | [`0b28172679e0-LICENSE-MIT`](texts/0b28172679e0-LICENSE-MIT) | `0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9` | same | smallvec@1.16.6 |
-| [`0d25d03b5ab4-LICENSE-MIT`](texts/0d25d03b5ab4-LICENSE-MIT) | `0d25d03b5ab49576178ad0cae7a2648d12c17ad0452fe49c07e55e4b59aa5257` | same | memmap2@0.9.12 |
 | [`0d542e0c8804-LICENSE-APACHE`](texts/0d542e0c8804-LICENSE-APACHE) | `0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594` | same | fdeflate@0.3.7, image@0.25.10, pin-project-lite@0.2.19 |
 | [`0d542e0c8804-LICENSE-APACHE.md`](texts/0d542e0c8804-LICENSE-APACHE.md) | `0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594` | same | miniz_oxide@0.8.9, miniz_oxide@0.9.1, raw-window-handle@0.6.2 |
 | [`0d542e0c8804-LICENSE-APACHE.txt`](texts/0d542e0c8804-LICENSE-APACHE.txt) | `0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594` | same | arboard@3.7.0 |
 | [`0dc18d924dc0-LICENSE`](texts/0dc18d924dc0-LICENSE) | `0dc18d924dc0a5f41172a393012843a5eaaef338e795b3645da9cc3b6068220b` | same | xml-rs@0.8.29 |
-| [`0f96a83840e1-LICENSE-MIT`](texts/0f96a83840e1-LICENSE-MIT) | `0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f` | same | byteorder-lite@0.1.0, memchr@2.8.4 |
+| [`0f96a83840e1-LICENSE-MIT`](texts/0f96a83840e1-LICENSE-MIT) | `0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f` | same | byteorder-lite@0.1.0 |
 | [`10d30a673cd5-LICENSE-APACHE`](texts/10d30a673cd5-LICENSE-APACHE) | `10d30a673cd5e9349bdc02aeb48f14b3386d27d0da32df8f0a555d4aa16aa551` | same | profiling@1.0.18 |
 | [`10e5daea68c3-LICENSE.txt`](texts/10e5daea68c3-LICENSE.txt) | `10e5daea68c3ab7da6468ea51860e9d4ac87ea6a9a2d34127beff17b7193b618` | same | dlib@0.5.3 |
 | [`123a331b5dbf-LICENSE-MIT`](texts/123a331b5dbf-LICENSE-MIT) | `123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e` | same | libc@0.2.191 |
-| [`13c0147abe1c-LICENSE.txt`](texts/13c0147abe1c-LICENSE.txt) | `13c0147abe1c7607fde840e2dffcde75bf925aea504b2845b7be4869a5af2afc` | same | smithay-client-toolkit@0.19.2, smithay-client-toolkit@0.20.0 |
 | [`1a2f5c12ddc9-LICENSE-MIT`](texts/1a2f5c12ddc9-LICENSE-MIT) | `1a2f5c12ddc934d58956aa5dbdd3255fe55fd957633ab7d0d39e4f0daa73f7df` | `24fa231567ace7e0cdd96e5b2e649b0445d280710f7018d01ba6411e06aa641e` | zerocopy-derive@0.8.66, zerocopy@0.8.66 |
-| [`1cb6f4dee8c6-LICENSE.txt`](texts/1cb6f4dee8c6-LICENSE.txt) | `1cb6f4dee8c649f175736380495f0af0c753c87f22d50931692968bb24bf2161` | same | wayland-backend@0.3.17, wayland-client@0.31.15, wayland-cursor@0.31.14, wayland-protocols-experimental@20250721.0.1, wayland-protocols-misc@0.3.12, wayland-protocols-plasma@0.3.12, wayland-protocols-wlr@0.3.12, wayland-protocols@0.32.13, wayland-scanner@0.31.11, wayland-sys@0.31.11 |
 | [`1e2b7ade3fb2-NOTICES.md`](texts/1e2b7ade3fb2-NOTICES.md) | `1e2b7ade3fb228130408b9990cae6a7618eb314c75aa0b164bfe485d9d9756ee` | same | cfg_aliases@0.2.2 |
 | [`20c097d0de27-LICENSE`](texts/20c097d0de27-LICENSE) | `20c097d0de27e2adc179140a3d542091951a030699c7e1c78655f2a2d08d4e3e` | same | tiff@0.11.3 |
 | [`219920e865ee-LICENSE`](texts/219920e865ee-LICENSE) | `219920e865eee70b7dcfc948a86b099e7f4fe2de01bcca2ca9a20c0a033f2b59` | same | synstructure@0.14.0 |
-| [`21c2bc064d4a-LICENSE`](texts/21c2bc064d4a-LICENSE) | `21c2bc064d4ad1bba2a66c6b6d111b859a616283687a11f7a32c1350814542c9` | same | smithay-clipboard@0.7.3 |
 | [`23860c2a7b5d-COPYRIGHT`](texts/23860c2a7b5d-COPYRIGHT) | `23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d` | same | unicode-properties@0.1.5, unicode-segmentation@1.14.0 |
 | [`23c23145f6ea-LICENSE-MIT`](texts/23c23145f6ea-LICENSE-MIT) | `23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e` | same | fearless_simd@1.3.0, kurbo@0.13.1, peniko@0.6.1, polycool@0.4.0 |
 | [`23f18e03dc49-LICENSE`](texts/23f18e03dc49-LICENSE) | `23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3` | same | zvariant_utils@4.2.0 |
@@ -44,32 +38,26 @@ Each file in [`texts/`](texts) is a third-party licence, copyright or notice fil
 | [`2e3edd2716fb-LICENSE-MIT`](texts/2e3edd2716fb-LICENSE-MIT) | `2e3edd2716fb15616e867bd53f724f0906732242e9ae76bb1faad1d88f7eeebd` | same | enumflags2@0.7.12 |
 | [`319736510aa7-LICENSE-ZLIB`](texts/319736510aa7-LICENSE-ZLIB) | `319736510aa7dbd6f49546f6ee57c787dbe2c7dfa0507dfbd543375f86a4416d` | same | xkeysym@0.2.1 |
 | [`31b94860253d-LICENSE`](texts/31b94860253d-LICENSE) | `31b94860253d8ec7b4529f51901044d3b459d6292d996504a36b1bae3a36a812` | same | cfg_aliases@0.2.2 |
-| [`31dc8e96da19-LICENSE`](texts/31dc8e96da19-LICENSE) | `31dc8e96da19f1bb02bb4b6cd18d35c50287fa778c4722efd349ae2f2d5938be` | same | xcursor@0.3.12 |
 | [`3290ae0fbc9d-COPYRIGHT`](texts/3290ae0fbc9d-COPYRIGHT) | `3290ae0fbc9ddb77d2239121d710f0bb9d31b3b4744e6d97fe01e652b4c1870b` | same | linux-raw-sys@0.12.1, linux-raw-sys@0.4.15 |
 | [`333ea3aaa3ca-LICENSE-MIT`](texts/333ea3aaa3ca-LICENSE-MIT) | `333ea3aaa3cadb819f4acd9f9153f9feee060a995ca8710f32bc5bd9a4b91734` | same | foreign-types-macros@0.2.4, foreign-types-shared@0.3.1, foreign-types@0.5.0 |
 | [`377c2e7c5325-COPYRIGHT`](texts/377c2e7c5325-COPYRIGHT) | `377c2e7c53250cc5905c0b0532d35973392af16ffb9596a41d99d202cf3617c9` | same | rustix@0.38.44, rustix@1.1.6 |
-| [`378f5840b258-LICENSE-MIT`](texts/378f5840b258-LICENSE-MIT) | `378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397` | same | cc@1.14.0, cfg-if@1.0.5, find-msvc-tools@0.1.18, pkg-config@0.3.34, scoped-tls@1.0.1 |
+| [`378f5840b258-LICENSE-MIT`](texts/378f5840b258-LICENSE-MIT) | `378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397` | same | cfg-if@1.0.5, pkg-config@0.3.34 |
 | [`38176bb6aad9-LICENSE-MIT`](texts/38176bb6aad9-LICENSE-MIT) | `38176bb6aad910a449a304967836091da15384cdb73c7477d805b1f6045d14d6` | same | proc-macro2-diagnostics@0.10.1 |
-| [`3981f0fd9ec6-egl.xml-notice`](texts/3981f0fd9ec6-egl.xml-notice) | `3981f0fd9ec607c7d492842e29b310685a5c1767b30d52f84bc182778fbd4967` | same (excerpt of khronos_api@3.1.0 `api_egl/api/egl.xml` lines 4-23) | glutin_egl_sys@0.7.1, khronos_api@3.1.0 |
+| [`3981f0fd9ec6-egl.xml-notice`](texts/3981f0fd9ec6-egl.xml-notice) | `3981f0fd9ec607c7d492842e29b310685a5c1767b30d52f84bc182778fbd4967` | same (excerpt of khronos_api@3.1.0 `api_egl/api/egl.xml` lines 4-23) | khronos_api@3.1.0 |
 | [`3a7c3f0b887a-LICENSE`](texts/3a7c3f0b887a-LICENSE) | `3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2` | same | harfrust@0.15.0 |
 | [`4108245a1f2d-LICENSE`](texts/4108245a1f2d-LICENSE) | `4108245a1f2df9d4e94df8abed5b4ba0759bb2f9b40a6b939f1be141077ae50b` | same | miniz_oxide@0.8.9, miniz_oxide@0.9.1 |
 | [`41ba8a366e41-LICENSE-APACHE`](texts/41ba8a366e41-LICENSE-APACHE) | `41ba8a366e4129d0b7551f8b98211f59635b2e30c0a3c7845e828e2a7ce42064` | `5d5050b4897d9f5b5e7055fca74329a98183620f45d803f9bed81d9e24956968` | enumflags2@0.7.12 |
 | [`42a35170233e-LICENSE.md`](texts/42a35170233e-LICENSE.md) | `42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d` | same | simd-adler32@0.3.10 |
 | [`436bc5a105d8-LICENSE-MIT`](texts/436bc5a105d8-LICENSE-MIT) | `436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d` | same | uuid@1.29.3 |
-| [`4455bf75a911-LICENSE-MIT`](texts/4455bf75a911-LICENSE-MIT) | `4455bf75a91154108304cb283e0fea9948c14f13e20d60887cf2552449dea3b1` | same | shlex@2.0.1 |
-| [`4b71658d3410-LICENSE.txt`](texts/4b71658d3410-LICENSE.txt) | `4b71658d3410d813b6fc6ceb654ce2aa8c2d3094c944dc59c2041da6227810e3` | same | calloop@0.13.0, calloop@0.14.5 |
+| [`4b71658d3410-LICENSE.txt`](texts/4b71658d3410-LICENSE.txt) | `4b71658d3410d813b6fc6ceb654ce2aa8c2d3094c944dc59c2041da6227810e3` | same | calloop@0.13.0 |
 | [`4da95ec4ecb6-LICENSE-MIT`](texts/4da95ec4ecb6-LICENSE-MIT) | `4da95ec4ecb65b738d470b7d762894ad9c97da93e6cbfb18b570fc2c96f4b871` | same | arrayvec@0.7.9 |
-| [`4dbda0434445-LICENSE`](texts/4dbda0434445-LICENSE) | `4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0` | same | nom@8.0.0 |
 | [`503558bfefe6-LICENSE-MIT`](texts/503558bfefe6-LICENSE-MIT) | `503558bfefe66ca15e4e3f7955b3cb0ec87fd52f29bf24b336af7bd00e946d5c` | same | signal-hook-registry@1.4.9 |
 | [`508a77d2e7b5-LICENSE-MIT`](texts/508a77d2e7b5-LICENSE-MIT) | `508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1` | same | color@0.3.3, half@2.7.1, linebender_resource_handle@0.1.1 |
 | [`50e6751797c5-LICENSE-APACHE2.txt`](texts/50e6751797c5-LICENSE-APACHE2.txt) | `50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a` | same | atspi-common@0.13.0, atspi-proxies@0.13.0, atspi@0.29.0 |
-| [`523a42c25d24-LICENSE-MIT`](texts/523a42c25d24-LICENSE-MIT) | `523a42c25d245dde9c015f882cec7f4555aad883382a6cf19b4b7d9b2cd5419b` | same | getrandom@0.4.4 |
 | [`54a744942eb3-LICENSE-APACHE`](texts/54a744942eb3-LICENSE-APACHE) | `54a744942eb3fa63a74d8d359989ed6962c04f3f10ff20cfa08ff8aa7efbe4e6` | same | web-time@1.1.0 |
-| [`553fffcd9b1c-LICENSE-APACHE`](texts/553fffcd9b1c-LICENSE-APACHE) | `553fffcd9b1cb158bc3e9edc35da85ca5c3b3d7d2e61c883ebcfa8a65814b583` | same | shlex@2.0.1 |
 | [`5734ed989dfc-LICENSE-MIT`](texts/5734ed989dfc-LICENSE-MIT) | `5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab` | same | crossbeam-utils@0.8.23 |
 | [`573f5227db83-LICENSE-MIT`](texts/573f5227db83-LICENSE-MIT) | `573f5227db835cd30bbdd3aed3f82615f80119a4d5c82b4daf642dbfe2b6afde` | `776aa6f89099bf24a9bceac4b7d9ad8946c017161de770698b5a5cc8de0254a6` | weezl@0.1.12 |
 | [`59871bb1612f-LICENSE`](texts/59871bb1612f-LICENSE) | `59871bb1612f8a0569655c10b995636827eceab42c6578cebdc45ad2922e0142` | same | zcheapstr@1.4.0 |
-| [`5b2c207dcf57-LICENSE-MIT.md`](texts/5b2c207dcf57-LICENSE-MIT.md) | `5b2c207dcf571267ebe0bbdd5bf321f561ddc22ff597e7b363e96f4539507a29` | `f0cf9b1c62bbe3bd3a69f5f79c7158f513f612b4940a0a812d1db39d605318bc` | quick-xml@0.41.0 |
 | [`5e05b024f653-LICENSE-MIT`](texts/5e05b024f653-LICENSE-MIT) | `5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7` | same | stable_deref_trait@1.2.1 |
 | [`61d383b05b87-LICENSE-MIT`](texts/61d383b05b87-LICENSE-MIT) | `61d383b05b87d78f94d2937e2580cce47226d17823c0430fbcad09596537efcf` | same | crc32fast@1.5.6 |
 | [`62065228e42c-LICENSE-MIT`](texts/62065228e42c-LICENSE-MIT) | `62065228e42caebca7e7d7db1204cbb867033de5982ca4009928915e4095f3a3` | same | cgl@0.3.2, core-foundation-sys@0.8.7, core-foundation@0.9.4, core-graphics-types@0.1.3, core-graphics@0.23.2, euclid@0.22.14 |
@@ -84,15 +72,15 @@ Each file in [`texts/`](texts) is a third-party licence, copyright or notice fil
 | [`6efb0476a1cc-LICENSE-MIT`](texts/6efb0476a1cc-LICENSE-MIT) | `6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6` | same | toml_datetime@1.1.3+spec-1.1.0, toml_edit@0.25.21+spec-1.1.0, toml_parser@1.1.7+spec-1.1.0 |
 | [`7101390b4c8e-LICENSE`](texts/7101390b4c8e-LICENSE) | `7101390b4c8edd752f4c0de47f35d61b44d9cf0ee8dd032115e25644e277cfff` | same | fax@0.2.7 |
 | [`7365cc8878a1-LICENSE-MIT`](texts/7365cc8878a1-LICENSE-MIT) | `7365cc8878a1d7ce155a58c4ca09c3d7a6be413efa5334a80ea842912b669349` | same | equivalent@1.0.3 |
-| [`7576269ea71f-LICENSE-MIT`](texts/7576269ea71f-LICENSE-MIT) | `7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545` | same | either@1.19.0, itertools@0.15.0, petgraph@0.8.3 |
+| [`7576269ea71f-LICENSE-MIT`](texts/7576269ea71f-LICENSE-MIT) | `7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545` | same | either@1.19.0, itertools@0.15.0 |
 | [`769f80b5bcb4-LICENSE-APACHE`](texts/769f80b5bcb4-LICENSE-APACHE) | `769f80b5bcb42ed0af4e4d2fd74e1ac9bf843cb80c5a29219d1ef3544428a6bb` | same | weezl@0.1.12 |
 | [`799e9ca9d179-LICENSE-MIT.md`](texts/799e9ca9d179-LICENSE-MIT.md) | `799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d` | same | miniz_oxide@0.8.9, miniz_oxide@0.9.1 |
 | [`7b4c9a3946df-LICENSE-MIT`](texts/7b4c9a3946df-LICENSE-MIT) | `7b4c9a3946dfcea7967582760e963e27799e225dcf20565c8ef55324bb017427` | same | font-types@0.12.7, read-fonts@0.46.0, skrifa@0.49.0 |
 | [`7b63ecd5f190-LICENSE-MIT`](texts/7b63ecd5f190-LICENSE-MIT) | `7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0` | same | heck@0.5.0, unicode-properties@0.1.5, unicode-segmentation@1.14.0 |
 | [`7dc1552e88f4-LICENSE-MIT`](texts/7dc1552e88f4-LICENSE-MIT) | `7dc1552e88f49132cb358b1b962fc5e79fa42d70bcbb88c526d33e45b8e98036` | same | litrs@1.1.0 |
-| [`7e12e5df4bae-UNLICENSE`](texts/7e12e5df4bae-UNLICENSE) | `7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c` | same | byteorder-lite@0.1.0, memchr@2.8.4 |
+| [`7e12e5df4bae-UNLICENSE`](texts/7e12e5df4bae-UNLICENSE) | `7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c` | same | byteorder-lite@0.1.0 |
 | [`7f976f7e9cb2-LICENSE.md`](texts/7f976f7e9cb2-LICENSE.md) | `7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54` | same | block2@0.6.2, dispatch2@0.3.1, objc2-app-kit@0.3.2, objc2-core-foundation@0.3.2, objc2-core-graphics@0.3.2, objc2-encode@4.1.0, objc2-foundation@0.3.2, objc2@0.6.5 |
-| [`8173d5c29b4f-LICENSE-APACHE`](texts/8173d5c29b4f-LICENSE-APACHE) | `8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90` | same | downcast-rs@1.2.1, ecolor@0.38.0, eframe@0.38.0, egui-winit@0.38.0, egui@0.38.0, egui_glow@0.38.0, emath@0.38.0, epaint@0.38.0 |
+| [`8173d5c29b4f-LICENSE-APACHE`](texts/8173d5c29b4f-LICENSE-APACHE) | `8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90` | same | ecolor@0.38.0, eframe@0.38.0, egui-winit@0.38.0, egui@0.38.0, egui_glow@0.38.0, emath@0.38.0, epaint@0.38.0 |
 | [`83c1763356e8-LICENSE-BSD`](texts/83c1763356e8-LICENSE-BSD) | `83c1763356e822adde0a2cae748d938a73fdc263849ccff6b27776dff213bd32` | same | zerocopy-derive@0.8.66, zerocopy@0.8.66 |
 | [`845022e0c1db-LICENSE.chromium`](texts/845022e0c1db-LICENSE.chromium) | `845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308` | same | accesskit@0.25.2, accesskit_atspi_common@0.21.2, accesskit_consumer@0.39.3, accesskit_macos@0.27.3, accesskit_unix@0.24.2, accesskit_windows@0.35.3, accesskit_winit@0.34.3 |
 | [`84b34dd7608f-LICENSE-ZLIB`](texts/84b34dd7608f-LICENSE-ZLIB) | `84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151` | same | bytemuck@1.25.2, bytemuck_derive@1.12.1 |
@@ -102,7 +90,6 @@ Each file in [`texts/`](texts) is a third-party licence, copyright or notice fil
 | [`898b1ae9821e-LICENSE`](texts/898b1ae9821e-LICENSE) | `898b1ae9821e98daf8964c8d6c7f61641f5f5aa78ad500020771c0939ee0dea1` | same | tracing-attributes@0.1.32, tracing-core@0.1.37, tracing@0.1.44 |
 | [`8ada45cd9f84-LICENSE-APACHE`](texts/8ada45cd9f84-LICENSE-APACHE) | `8ada45cd9f843acf64e4722ae262c622a2b3b3007c7310ef36ac1061a30f6adb` | same | adler2@2.0.1, proc-macro-crate@3.5.0 |
 | [`8ce0830173fd-LICENSE`](texts/8ce0830173fd-LICENSE) | `8ce0830173fdac609dfb4ea603fdc002c2f4af0dc9b1a005653f5da9cf534b18` | same | slab@0.4.12 |
-| [`8f71659370c5-LICENSE`](texts/8f71659370c5-LICENSE) | `8f71659370c5268d9a1dc962a46232540e8fca63462586d8efaa95aab492a208` | same | os_pipe@1.2.4 |
 | [`90bf2d659c43-LICENSE-APACHE.md`](texts/90bf2d659c43-LICENSE-APACHE.md) | `90bf2d659c43045111b65c733ab2a6d4cbcb422a098368c8c58a9ba3db4ed0c5` | same | moxcms@0.8.2, pxfm@0.2.1 |
 | [`91029dd59a52-AUTHORS`](texts/91029dd59a52-AUTHORS) | `91029dd59a52bfbb49595d445d3a6cd855c080bbcbb2cd55ddfa5da8ae87530a` | same | linebender_resource_handle@0.1.1 |
 | [`9520ccef8aac-LICENSE-MIT`](texts/9520ccef8aac-LICENSE-MIT) | `9520ccef8aacc5e40e5158676a6c98c7bd8f8ffe8474a64ac0d213024be0bcd5` | same | as-raw-xcb-connection@1.0.1 |
@@ -112,25 +99,22 @@ Each file in [`texts/`](texts) is a third-party licence, copyright or notice fil
 | [`9d185ac6703c-LICENSE-APACHE`](texts/9d185ac6703c-LICENSE-APACHE) | `9d185ac6703c4b0453974c0d85e9eee43e6941009296bb1f5eb0b54e2329e9f3` | `1520f0253bb05bbfc841b827fe6440172f0513b4a890f720c9de1665a07c21e8` | zerocopy-derive@0.8.66, zerocopy@0.8.66 |
 | [`9df9ba60a11a-LICENSE-MIT`](texts/9df9ba60a11a-LICENSE-MIT) | `9df9ba60a11af705f2e451b53762686e615d86f76b169cf075c3237730dbd7e2` | same | bytemuck@1.25.2, bytemuck_derive@1.12.1 |
 | [`9eff396a99ba-LICENSE-LIBM-MIT`](texts/9eff396a99ba-LICENSE-LIBM-MIT) | `9eff396a99bafd208e7126602420d6864f6066c08b84485a5b032320a9c01997` | same | dpi@0.1.2 |
-| [`a44454274400-LICENSE`](texts/a44454274400-LICENSE) | `a4445427440043e8ce6fadf7a43fb906cb0d7f6c573a560a9f142cf9f9bf8ff4` | same | glutin@0.32.3, glutin_egl_sys@0.7.1, glutin_glx_sys@0.6.1, glutin_wgl_sys@0.6.1 |
+| [`a44454274400-LICENSE`](texts/a44454274400-LICENSE) | `a4445427440043e8ce6fadf7a43fb906cb0d7f6c573a560a9f142cf9f9bf8ff4` | same | glutin@0.32.3, glutin_glx_sys@0.6.1, glutin_wgl_sys@0.6.1 |
 | [`a60eea817514-LICENSE`](texts/a60eea817514-LICENSE) | `a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2` | same | gethostname@1.1.0 |
-| [`a60eea817514-LICENSE-APACHE`](texts/a60eea817514-LICENSE-APACHE) | `a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2` | same | ahash@0.8.17, arrayvec@0.7.9, async-channel@2.5.0, async-executor@1.14.1, async-io@2.6.0, async-lock@3.5.0, async-process@2.6.0, async-signal@0.2.15, async-task@4.8.0, atomic-waker@1.1.2, autocfg@1.5.1, bitflags@1.3.2, bitflags@2.13.2, blocking@1.7.0, cc@1.14.0, cfg-if@1.0.5, cgl@0.3.2, concurrent-queue@2.5.0, core-foundation-sys@0.8.7, core-foundation@0.9.4, core-graphics-types@0.1.3, core-graphics@0.23.2, crossbeam-utils@0.8.23, either@1.19.0, equivalent@1.0.3, errno@0.3.15, euclid@0.22.14, event-listener-strategy@0.5.4, event-listener@5.4.2, fastrand@2.5.0, find-msvc-tools@0.1.18, fixedbitset@0.5.9, flate2@1.1.11, futures-lite@2.7.0, hashbrown@0.15.5, hashbrown@0.17.2, heck@0.5.0, indexmap@2.15.0, itertools@0.15.0, linux-raw-sys@0.12.1, linux-raw-sys@0.4.15, lock_api@0.4.14, log@0.4.35, num-traits@0.2.19, once_cell@1.21.4, ordered-stream@0.2.0, parking@2.2.1, parking_lot@0.12.5, parking_lot_core@0.9.12, percent-encoding@2.3.2, petgraph@0.8.3, piper@0.2.5, pkg-config@0.3.34, png@0.18.1, polling@3.12.0, rustix@0.38.44, rustix@1.1.6, scoped-tls@1.0.1, scopeguard@1.2.0, signal-hook-registry@1.4.9, smallvec@1.16.6, smol_str@0.2.2, stable_deref_trait@1.2.1, unicode-properties@0.1.5, unicode-segmentation@1.14.0, uuid@1.29.3, version_check@0.9.5, wl-clipboard-rs@0.9.5 |
+| [`a60eea817514-LICENSE-APACHE`](texts/a60eea817514-LICENSE-APACHE) | `a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2` | same | ahash@0.8.17, arrayvec@0.7.9, async-channel@2.5.0, async-executor@1.14.1, async-io@2.6.0, async-lock@3.5.0, async-process@2.6.0, async-signal@0.2.15, async-task@4.8.0, atomic-waker@1.1.2, autocfg@1.5.1, bitflags@1.3.2, bitflags@2.13.2, blocking@1.7.0, cfg-if@1.0.5, cgl@0.3.2, concurrent-queue@2.5.0, core-foundation-sys@0.8.7, core-foundation@0.9.4, core-graphics-types@0.1.3, core-graphics@0.23.2, crossbeam-utils@0.8.23, either@1.19.0, equivalent@1.0.3, errno@0.3.15, euclid@0.22.14, event-listener-strategy@0.5.4, event-listener@5.4.2, fastrand@2.5.0, flate2@1.1.11, futures-lite@2.7.0, hashbrown@0.17.2, heck@0.5.0, indexmap@2.15.0, itertools@0.15.0, linux-raw-sys@0.12.1, linux-raw-sys@0.4.15, lock_api@0.4.14, log@0.4.35, num-traits@0.2.19, once_cell@1.21.4, ordered-stream@0.2.0, parking@2.2.1, parking_lot@0.12.5, parking_lot_core@0.9.12, percent-encoding@2.3.2, piper@0.2.5, pkg-config@0.3.34, png@0.18.1, polling@3.12.0, rustix@0.38.44, rustix@1.1.6, scopeguard@1.2.0, signal-hook-registry@1.4.9, smallvec@1.16.6, smol_str@0.2.2, stable_deref_trait@1.2.1, unicode-properties@0.1.5, unicode-segmentation@1.14.0, uuid@1.29.3, version_check@0.9.5 |
 | [`a6cba85bc92e-LICENSE-APACHE`](texts/a6cba85bc92e-LICENSE-APACHE) | `a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9` | same | color@0.3.3, fearless_simd@1.3.0, fearless_simd_macros@0.1.0, half@2.7.1, linebender_resource_handle@0.1.1, vello_common@0.4.0, vello_cpu@0.4.0 |
 | [`a72561f47c1f-LICENSE-MIT`](texts/a72561f47c1f-LICENSE-MIT) | `a72561f47c1f665535930f606739d9098a6186802d5e2e8ec491faf00f4add5b` | same | x11rb-protocol@0.13.2, x11rb@0.13.2 |
-| [`a7cea8a5a56b-LICENSE`](texts/a7cea8a5a56b-LICENSE) | `a7cea8a5a56ba02950d098a7c56eed312fc745ceecd437e4aad2f7f8d38661b8` | same | tree_magic_mini@3.2.2 |
 | [`a94bf521d21b-LICENSE-MIT.txt`](texts/a94bf521d21b-LICENSE-MIT.txt) | `a94bf521d21b7db984c8b141b6f9341bbedbe24e617c1a55d952f8ef613ef1cd` | same | atspi-common@0.13.0, atspi-proxies@0.13.0, atspi@0.29.0 |
 | [`aa893340d14b-LICENSE-MIT`](texts/aa893340d14b-LICENSE-MIT) | `aa893340d14b9844625be6a50ac644169a01b52f0211cbf81b09e1874c8cd81d` | same | document-features@0.2.12 |
-| [`aaff376532ea-LICENSE-APACHE`](texts/aaff376532ea-LICENSE-APACHE) | `aaff376532ea30a0cd5330b9502ad4a4c8bf769c539c87ffe78819d188a18ebf` | same | getrandom@0.4.4 |
 | [`adf157330f72-LICENSE-MIT`](texts/adf157330f72-LICENSE-MIT) | `adf157330f722fe7cfd5964a2a6974eff851b718228c6735724a11706e6f4dec` | same | vello_common@0.4.0, vello_cpu@0.4.0 |
 | [`ae895c8576e6-LICENSE-ZLIB.md`](texts/ae895c8576e6-LICENSE-ZLIB.md) | `ae895c8576e682f310fb70d93d9f99b1dd82872094c54a8f6cdfe2ca5c2d6ecb` | same | raw-window-handle@0.6.2 |
-| [`b1181a40b2a7-LICENSE`](texts/b1181a40b2a7-LICENSE) | `b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744` | same | foldhash@0.1.5, foldhash@0.2.0 |
+| [`b1181a40b2a7-LICENSE`](texts/b1181a40b2a7-LICENSE) | `b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744` | same | foldhash@0.2.0 |
 | [`b29f8b014523-LICENSE`](texts/b29f8b014523-LICENSE) | `b29f8b01452350c20dd1af16ef83b598fea3053578ccc1c7a0ef40e57be2620f` | same | libloading@0.8.9 |
 | [`b38f11f60967-LICENSE-MIT`](texts/b38f11f60967-LICENSE-MIT) | `b38f11f6096706e6de553dabe2a7ed142d59b6fa8c97e290c67496154745cdd5` | same | percent-encoding@2.3.2 |
 | [`b40930bbcf80-LICENSE`](texts/b40930bbcf80-LICENSE) | `b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1` | same | unicode-general-category@1.1.0 |
 | [`b59affd015e5-LICENSE-APACHE`](texts/b59affd015e5-LICENSE-APACHE) | `b59affd015e517ed998dd735757f9a3693643cd389609947ed54074234a10784` | same | cursor-icon@1.2.0 |
 | [`b7e650f3fce5-LICENSE-MIT`](texts/b7e650f3fce5-LICENSE-MIT) | `b7e650f3fce5c53249d1cdc608b54df156a97edd636cf9d23498d0cfe7aec63e` | same | version_check@0.9.5 |
 | [`b8601fc79bdf-LICENSE-APACHE`](texts/b8601fc79bdf-LICENSE-APACHE) | `b8601fc79bdf8d8088f0938bea861ffc63ed0eebbedf25f44ab2cf2e85bd7edc` | `a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2` | async-recursion@1.2.0, glow@0.17.0 |
-| [`c138726a726a-LICENSE`](texts/c138726a726a-LICENSE) | `c138726a726ac37bae09d0f8a48e74e8e3aa8a8952fcd10fae0fb224cc1c05f1` | same | wayland-csd-frame@0.3.0 |
 | [`c138726a726a-LICENSE-MIT`](texts/c138726a726a-LICENSE-MIT) | `c138726a726ac37bae09d0f8a48e74e8e3aa8a8952fcd10fae0fb224cc1c05f1` | same | cursor-icon@1.2.0 |
 | [`c16f8dcf1a36-license-apache-2.0`](texts/c16f8dcf1a36-license-apache-2.0) | `c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b` | same | windows-collections@0.3.2, windows-core@0.62.2, windows-future@0.3.2, windows-implement@0.60.2, windows-interface@0.59.3, windows-link@0.2.1, windows-numerics@0.3.1, windows-result@0.4.1, windows-strings@0.5.1, windows-sys@0.52.0, windows-sys@0.61.2, windows-targets@0.52.6, windows-threading@0.2.1, windows@0.62.2, windows_x86_64_msvc@0.52.6 |
 | [`c2cfccb812fe-license-mit`](texts/c2cfccb812fe-license-mit) | `c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383` | same | windows-collections@0.3.2, windows-core@0.62.2, windows-future@0.3.2, windows-implement@0.60.2, windows-interface@0.59.3, windows-link@0.2.1, windows-numerics@0.3.1, windows-result@0.4.1, windows-strings@0.5.1, windows-sys@0.52.0, windows-sys@0.61.2, windows-targets@0.52.6, windows-threading@0.2.1, windows@0.62.2, windows_x86_64_msvc@0.52.6 |
@@ -145,10 +129,8 @@ Each file in [`texts/`](texts) is a third-party licence, copyright or notice fil
 | [`cb5aedb296c5-LICENSE-MIT`](texts/cb5aedb296c5-LICENSE-MIT) | `cb5aedb296c5246d1f22e9099f925a65146f9f0d6b4eebba97fd27a6cdbbab2d` | same | winnow@1.0.5 |
 | [`cd338318b033-LICENSE-APACHE`](texts/cd338318b033-LICENSE-APACHE) | `cd338318b0335784dd5e81517bdc58802dc420e2c06096bf92130e98bead0ce2` | same | duplicate@2.0.1 |
 | [`cdbd06e25b8c-LICENSE-MIT`](texts/cdbd06e25b8c-LICENSE-MIT) | `cdbd06e25b8c9c5d6019949d2de8123f56d29cee4166396423d2ba8c81700845` | `23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3` | async-recursion@1.2.0, glow@0.17.0 |
-| [`ce592787ff23-LICENSE-MIT`](texts/ce592787ff23-LICENSE-MIT) | `ce592787ff2321feab698a4c612237f4378cc658ebb1d472913e5802cc47afb4` | same | fixedbitset@0.5.9 |
 | [`cfc7749b96f6-LICENSE`](texts/cfc7749b96f6-LICENSE) | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` | same | gl_generator@0.14.0, khronos_api@3.1.0 |
 | [`cfc7749b96f6-LICENSE-APACHE`](texts/cfc7749b96f6-LICENSE-APACHE) | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` | same | as-raw-xcb-connection@1.0.1, kurbo@0.13.1, nohash-hasher@0.2.0, polycool@0.4.0, siphasher@1.0.5, static_assertions@1.1.0, x11rb-protocol@0.13.2, x11rb@0.13.2 |
-| [`d0235d2a1f65-LICENSE-MIT`](texts/d0235d2a1f65-LICENSE-MIT) | `d0235d2a1f657b6fd18fd4ce98988348969a9284d94281b6d117830aa259a07a` | same | wl-clipboard-rs@0.9.5 |
 | [`d13669f0eaff-LICENSE-MIT`](texts/d13669f0eaff-LICENSE-MIT) | `d13669f0eaff9b7015bff0d8637297213b53d9f239826636c07a15633acf7052` | same | enumflags2_derive@0.7.12 |
 | [`d1459611105c-LICENSE`](texts/d1459611105c-LICENSE) | `d1459611105ccc285fd21dec180864b33490d946150356599bd3105e40705861` | same | xkbcommon-dl@0.4.2 |
 | [`d201d14804d3-LICENSE-ZLIB`](texts/d201d14804d3-LICENSE-ZLIB) | `d201d14804d3bcd3b944147173175e4abfbd838b7c8069b6bd3452496bf13e6c` | same | zune-core@0.5.4, zune-jpeg@0.5.15 |
@@ -159,7 +141,6 @@ Each file in [`texts/`](texts) is a third-party licence, copyright or notice fil
 | [`e3ba223bb142-LICENSE-APACHE`](texts/e3ba223bb142-LICENSE-APACHE) | `e3ba223bb1423f0aad8c3dfce0fe3148db48926d41e6fbc3afbbf5ff9e1c89cb` | same | bytemuck@1.25.2, bytemuck_derive@1.12.1 |
 | [`e4705ddab847-LICENSE-APACHE`](texts/e4705ddab847-LICENSE-APACHE) | `e4705ddab847449a2cdcb3c88b005ea10330aa249d9148ca2eef9c84c5d29895` | same | async-broadcast@0.7.2 |
 | [`e7a93b009565-LICENSE-UNICODE`](texts/e7a93b009565-LICENSE-UNICODE) | `e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96` | same | unicode-properties@0.1.5 |
-| [`e7ed841a425b-LICENSE.txt`](texts/e7ed841a425b-LICENSE.txt) | `e7ed841a425ba764fd8599031dcf67c5b3d8de2d638779eb3e740a21d3d6eb1c` | same | calloop-wayland-source@0.3.0, calloop-wayland-source@0.4.2 |
 | [`ea084a2373eb-LICENSE-MIT`](texts/ea084a2373eb-LICENSE-MIT) | `ea084a2373ebc1f0902c09266e7bf25a05ab3814c1805bb017ffa7308f90c061` | same | static_assertions@1.1.0 |
 | [`eaf40297c75d-LICENSE-MIT`](texts/eaf40297c75d-LICENSE-MIT) | `eaf40297c75da471f7cda1f3458e8d91b4b2ec866e609527a13acfa93b638652` | same | png@0.18.1 |
 | [`eba684204073-LICENSE-APACHE`](texts/eba684204073-LICENSE-APACHE) | `eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0` | same | font-types@0.12.7, read-fonts@0.46.0, skrifa@0.49.0 |
@@ -176,8 +157,7 @@ Each file in [`texts/`](texts) is a third-party licence, copyright or notice fil
 | [`f9a21d217a71-LICENSE`](texts/f9a21d217a71-LICENSE) | `f9a21d217a71f5621392b0bf95aaca23e9296c9f4777d2ae83ccc854cb96d278` | same | egui_dock@0.23.0 |
 | [`f9c375a1be4a-LICENSE-GPLv2`](texts/f9c375a1be4a-LICENSE-GPLv2) | `f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505` | same | self_cell@1.3.0 |
 | [`f9c4c77baa38-LICENSE-MIT`](texts/f9c4c77baa38-LICENSE-MIT) | `f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d` | same | siphasher@1.0.5 |
-| [`fb252fecf98d-LICENSE-MIT`](texts/fb252fecf98d-LICENSE-MIT) | `fb252fecf98d9af8f1d9201c5860319a514f5a8a24700dc84fc6ea287a7a4958` | same | downcast-rs@1.2.1 |
 | [`fb77f0a9c53e-LICENSE-MIT`](texts/fb77f0a9c53e-LICENSE-MIT) | `fb77f0a9c53e473abe5103c8632ef9f0f2874d4fb3f17cb2d8c661aab9cee9d7` | same | scopeguard@1.2.0 |
 | [`fb9f18950b89-LICENSE-MIT`](texts/fb9f18950b89-LICENSE-MIT) | `fb9f18950b890c1e23e15560733babd184d18e2be3a59dd897b6807d6df1e942` | same | duplicate@2.0.1 |
 | [`ff163f86ca3a-LICENSE-MIT`](texts/ff163f86ca3a-LICENSE-MIT) | `ff163f86ca3a41820a81c942df2d4324b404d91d2af8824e6f12ce33e01667fa` | same | fearless_simd_macros@0.1.0 |
-| [`ff8f68cb076c-LICENSE-MIT`](texts/ff8f68cb076c-LICENSE-MIT) | `ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2` | same | hashbrown@0.15.5, hashbrown@0.17.2 |
+| [`ff8f68cb076c-LICENSE-MIT`](texts/ff8f68cb076c-LICENSE-MIT) | `ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2` | same | hashbrown@0.17.2 |

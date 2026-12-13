@@ -4,6 +4,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/nc_theme", "crates/nc_ui_model", "crates/nc_shell"]
+# Vendored third-party crates are dependencies, not workspace members.
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.0.0"
@@ -26,5 +28,14 @@ unimplemented = "deny"
 [workspace.dependencies]
 nc_theme = { path = "crates/nc_theme" }
 nc_ui_model = { path = "crates/nc_ui_model" }
-eframe = { version = "0.38.0", default-features = false, features = ["accesskit", "clipboard", "glow", "wayland", "x11"] }
+eframe = { version = "0.38.0", default-features = false, features = ["accesskit", "clipboard", "glow", "x11"] }
 egui_dock = { version = "0.23.0", default-features = false }
+
+# ADR 0003 option D, route 2: temporary, manifest-only patches of two egui crates
+# so that no Wayland protocol bindings or EGL bindings are built. Linux runs on
+# X11, or through XWayland on Wayland desktops. Remove these entries, and the
+# vendor directory, once an egui release makes the same manifest changes.
+# See vendor/README.md.
+[patch.crates-io]
+egui-winit = { path = "vendor/egui-winit-0.38.0" }
+eframe = { path = "vendor/eframe-0.38.0" }
