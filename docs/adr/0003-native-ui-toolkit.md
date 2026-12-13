@@ -1,7 +1,8 @@
 # ADR 0003: Native UI toolkit and dependency licences
 
-Status: Proposed
+Status: Accepted for the toolkit and the root licence policy only (see item 6)
 Date: 2026-12-12
+Decision: 2026-12-13, [maintainer decision in issue #10](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)
 Review updated: 2026-12-13 (second review)
 
 ## Context
@@ -19,7 +20,9 @@ Three rules constrain the decision:
 
 The first review of this ADR said that unresolved third-party terms block only binary distribution. That was wrong. Under the three rules above, a package that compiles and links material under LGPL-2.1-or-later, or under an identifier missing from the Craft list, cannot be adopted for development builds either. A package manifest that declares `MIT` does not settle the terms of the files inside the package. This revision corrects the decision accordingly.
 
-## Proposed decision
+## Decision
+
+The [maintainer decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005) accepted item 1, with the desktop integration confined to the shell as in item 5, and the root licence policy in item 4. It chose no route for option D (G4). Gates G2 to G10 and questions L1 to L5 stay open, so item 3 still applies.
 
 1. **Toolkit.** Keep egui 0.38.0 and egui_dock 0.23.0, integrated through eframe 0.38.0 with the Glow renderer. The locked companion versions are:
    - egui-winit, egui_glow, epaint, emath and ecolor 0.38.0;
@@ -38,9 +41,9 @@ The first review of this ADR said that unresolved third-party terms block only b
 
    Option D is a candidate configuration. F8 records the limits of the earlier experiment.
 3. **Interim status.** Until one of the routes in "Options" is approved and in place:
-   - the current configuration in [PR #12](https://github.com/rtravel604-art/Nodecraft/pull/12) (Option A, `66a4959`) is BLOCKED for merge on Linux and Windows;
+   - the current configuration in [PR #12](https://github.com/rtravel604-art/Nodecraft/pull/12) (Option A, `3e2fa85`) is BLOCKED for merge on Linux and Windows;
    - macOS has open legal questions but no confirmed prohibition.
-4. **Root licence policy.** The earlier Option D review reported the same requirements. These entries remain proposed:
+4. **Root licence policy.** The earlier Option D review reported the same requirements. The maintainer explicitly approved these entries on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)). They take effect when this ADR merges:
    - Add `BSD-3-Clause`, `Zlib`, `BSL-1.0`, `ISC` and `Unicode-3.0` to the root allow-list. All five are on the Craft list.
    - Add `[[licenses.clarify]]` entries giving `(MIT OR Apache-2.0) AND BSD-3-Clause` for accesskit, accesskit_consumer, accesskit_atspi_common, accesskit_macos and accesskit_windows.
    - Do not add `BSD-2-Clause`.
@@ -50,9 +53,9 @@ The first review of this ADR said that unresolved third-party terms block only b
    - The prototype is a separate Cargo workspace under `prototypes/`, and production crates do not depend on it.
    - Workspace lints forbid `unsafe` in Nodecraft code. Dependencies' own `unsafe` is outside that rule.
    - Document editing goes through registered commands once R-002 and R-006 provide them.
-6. **Scope of approval.** The proposal covers the toolkit and the required configuration in item 2. The root policy in item 4 requires explicit maintainer approval under G1. Selecting the toolkit alone grants no policy change.
+6. **Scope of approval.** The approval covers the toolkit in item 1, the shell confinement in item 5 and the root policy in item 4 (G1). Item 2 remains the requirement for code that depends on the toolkit; no route to meet it has been chosen (G4).
 
-   It would not approve Wayland protocol bindings, EGL bindings, any licence outside the Craft list, or a binary release (AGENTS.md section 2.8).
+   The approval does not cover Wayland protocol bindings, EGL bindings, any licence outside the Craft list, a route for option D, or a binary release (AGENTS.md section 2.8).
 
 ## Options
 
@@ -187,7 +190,7 @@ Of the other 95 locked packages:
 - 34 are not active on any target with the selected features;
 - 61 are active only on targets not supported here.
 
-### Why each proposed identifier is needed
+### Why each added identifier is needed
 
 The chains start at `nc_shell` and were taken from `cargo tree -i` on the stated target.
 
@@ -223,7 +226,7 @@ The earlier review used cargo-deny 0.22.3 with `--offline` and advisory database
 | Proposed, option A | exit 0 | exit 0 | exit 0 | exit 0 |
 | Proposed, option D (licenses only) | exit 0 | exit 0 | exit 0 | not run |
 
-A passing cargo-deny result does not establish compliance. cargo-deny checks declared package licences and does not see findings F4 to F12. `check advisories` exits 0 with no findings. Results under a merged policy do not exist, because nothing has been approved or merged.
+A passing cargo-deny result does not establish compliance. cargo-deny checks declared package licences and does not see findings F4 to F12. `check advisories` exits 0 with no findings. Rows labelled Proposed were run before the 2026-12-13 approval. The approved `deny.toml` has not changed since commit `239a1e6`. Results under the merged policy do not exist yet; G5 records them after this ADR merges.
 
 ## Limitations
 
@@ -236,7 +239,7 @@ A passing cargo-deny result does not establish compliance. cargo-deny checks dec
 
 Each gate must be met, or an authorised decision recorded, before the prototype or any production crate that depends on this toolkit merges.
 
-1. **G1 – Approval (open):** a maintainer must explicitly approve the root `deny.toml` additions and AccessKit clarifications and merge this ADR before the policy takes effect.
+1. **G1 – Approval (met on merge):** the maintainer explicitly approved the root `deny.toml` additions and AccessKit clarifications on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)). The policy takes effect, and G1 is met, when this ADR merges.
 2. **G2 – No LGPL-derived code:** no build configuration used by Nodecraft compiles or links code generated from LGPL-2.1-or-later material. Verify by:
    - the absence of wayland-protocols-plasma and wayland-protocols-misc in `cargo tree` for every supported target;
    - a binary string check.

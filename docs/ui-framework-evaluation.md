@@ -1,6 +1,6 @@
 # Native Rust UI framework evaluation
 
-**Status:** The maintainer chose egui + egui_dock for the prototype on 2026-12-12. Licence additions remain proposed in [ADR 0003](adr/0003-native-ui-toolkit.md) until it is merged.
+**Status:** The maintainer chose egui + egui_dock for the prototype on 2026-12-12, and approved egui as the native UI toolkit and the root licence additions on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)). The licence additions take effect when [ADR 0003](adr/0003-native-ui-toolkit.md) merges.
 **Date:** 2026-12-12. Toolchain used for the checks: Rust 1.97.0 on Linux x86_64.
 **Scope:** Roadmap items R-002 (workspace), R-009 (native shell, theme tokens, focus, translation) and F-001 (canvas, layers).
 
@@ -47,7 +47,7 @@ The versions and evaluation claims below come from the original 2026-12-12 revie
 
 ## 3. Dependency and font policy
 
-[ADR 0003](adr/0003-native-ui-toolkit.md) records the proposed root policy, exact versions, alternatives, and representative paths from the actual prototype lockfile. The checks in the original evaluation used a separate configuration with default features. They are historical and do not establish the selected build's licence requirements.
+[ADR 0003](adr/0003-native-ui-toolkit.md) records the approved root policy, exact versions, alternatives, and representative paths from the actual prototype lockfile. The checks in the original evaluation used a separate configuration with default features. They are historical and do not establish the selected build's licence requirements.
 
 The 2026-12-13 review of the selected build found material inside packages that cargo-deny does not check: Chromium-derived AccessKit code under BSD-3-Clause, Wayland protocol definitions under LGPL-2.1-or-later on Linux, a Khronos notice in the EGL registry on Windows and Linux, and an Apple SDK statement in the macOS bindings. The second review (also 2026-12-13) found that these items affect development builds as well as releases:
 - AGENTS.md 2.5 forbids linking LGPL source.
