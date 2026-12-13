@@ -65,7 +65,7 @@ Writes are atomic (write new file, then rename) through the virtual filesystem.
 
 ## 5. Implementation notes (egui)
 
-- `egui_dock::DockState<PanelId>` holds the dock tree; we wrap it in `nc_ui_model::Layout` so the rest of the code does not see egui types.
+- `nc_ui_model` defines its own layout tree (`Layout`: tab groups, and splits with an axis and a ratio) without toolkit types. Only `nc_shell` converts that tree to and from `egui_dock::DockState<PanelId>`, which it uses while drawing, so no crate except `nc_shell` depends on egui (see [ui-design.md](ui-design.md)).
 - The dock's minimum leaf size is lowered so a toolbar leaf can be as thin as its buttons.
 - Floating groups use egui_dock's floating windows inside the main window first; native OS windows use eframe viewports (multi-viewport) in a later step.
-- Serialisation is our own `WorkspaceFile` with serde, converted to and from `DockState`, so the stored format does not depend on egui_dock internals.
+- Serialisation is our own `WorkspaceFile`, written from and read into the `nc_ui_model` layout tree, so the stored format does not depend on egui_dock internals.
