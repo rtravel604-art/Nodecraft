@@ -1,7 +1,8 @@
 //! Workspace manager: converts toolkit-free layouts to egui_dock state and
 //! back, and keeps one dock state per workspace.
 
-use egui_dock::{DockState, Node, NodeIndex};
+use egui_dock::{DockState, Node, NodeIndex, SurfaceIndex, Tree};
+use nc_ui_model::i18n::Msg;
 use nc_ui_model::workspace::{Axis, Layout, PanelId, RATIO_MAX, RATIO_MIN, WorkspaceKind, restore};
 
 /// Which workspace is showing.
@@ -10,6 +11,41 @@ pub enum Slot {
     Builtin(WorkspaceKind),
     Custom(usize),
 }
+
+/// Why a workspace could not be saved under a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveError {
+    EmptyName,
+    /// The name is a built-in workspace's name.
+    ReservedName,
+}
+
+/// Where the keyboard "Move panel" command can put a panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DockEdge {
+    Left,
+    Right,
+    Top,
+    Bottom,
+    Floating,
+}
+
+impl DockEdge {
+    pub const ALL: [DockEdge; 5] = [DockEdge::Left, DockEdge::Right, DockEdge::Top, DockEdge::Bottom, DockEdge::Floating];
+
+    pub fn label(self) -> Msg {
+        match self {
+            DockEdge::Left => Msg::DockLeft,
+            DockEdge::Right => Msg::DockRight,
+            DockEdge::Top => Msg::DockTop,
+            DockEdge::Bottom => Msg::DockBottom,
+            DockEdge::Floating => Msg::DockFloating,
+        }
+    }
+}
+
+/// Share of the existing layout kept when a panel is moved to an edge.
+const EDGE_KEEP: f32 = 0.75;
 
 pub struct Custom {
     pub name: String,
@@ -139,10 +175,17 @@ impl WorkspaceManager {
 
     /// Saves the current layout as a named custom workspace and switches to
     /// it. The layout goes through text and back, exactly as a file would.
-    pub fn save_current_as(&mut self, name: &str) -> Result<bool, ()> {
+    /// Saving under an existing custom name replaces it; `reserved` holds the
+    /// built-in workspace names, which cannot be reused (compared without
+    /// regard to case).
+    pub fn save_current_as(&mut self, name: &str, reserved: &[&str]) -> Result<bool, SaveError> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(());
+            return Err(SaveError::EmptyName);
+        }
+        let folded = name.to_lowercase();
+        if reserved.iter().any(|r| r.trim().to_lowercase() == folded) {
+            return Err(SaveError::ReservedName);
         }
         let base = self.current_kind();
         let layout = self.current_mut().and_then(|d| from_dock(d)).unwrap_or_else(|| base.template());
@@ -166,6 +209,46 @@ impl WorkspaceManager {
             self.current = Slot::Custom(self.customs.len() - 1);
         }
         Ok(r.repaired)
+    }
+
+    /// Moves an open panel to an edge of the main dock area or into a
+    /// floating window: the keyboard alternative to dragging its tab. Returns
+    /// false, changing nothing, if the panel is not open or is the last panel
+    /// in the main area.
+    pub fn move_panel(&mut self, panel: PanelId, edge: DockEdge) -> bool {
+        let Some(dock) = self.current_mut() else { return false };
+        let Some(path) = dock.find_tab(&panel) else { return false };
+        if path.surface == SurfaceIndex::main() && dock.main_surface().tabs().count() <= 1 {
+            return false;
+        }
+        if dock.remove_tab(path).is_none() {
+            return false;
+        }
+        let tabs = vec![panel];
+        let root = NodeIndex::root();
+        let tree = dock.main_surface_mut();
+        match edge {
+            DockEdge::Floating => {
+                dock.add_window(tabs);
+            }
+            _ if tree.is_empty() => *tree = Tree::new(tabs),
+            DockEdge::Left => {
+                tree.split_left(root, EDGE_KEEP, tabs);
+            }
+            DockEdge::Right => {
+                tree.split_right(root, EDGE_KEEP, tabs);
+            }
+            DockEdge::Top => {
+                tree.split_above(root, EDGE_KEEP, tabs);
+            }
+            DockEdge::Bottom => {
+                tree.split_below(root, EDGE_KEEP, tabs);
+            }
+        }
+        if let Some(path) = dock.find_tab(&panel) {
+            let _ = dock.set_active_tab(path);
+        }
+        true
     }
 
     pub fn is_open(&mut self, panel: PanelId) -> bool {
@@ -208,20 +291,20 @@ mod tests {
         let mut m = WorkspaceManager::new(WorkspaceKind::Drawing);
         m.toggle_panel(PanelId::History);
         let before = m.current_mut().and_then(|d| from_dock(d)).map(|l| l.panels());
-        assert_eq!(m.save_current_as("Mine"), Ok(false));
+        assert_eq!(m.save_current_as("Mine", &[]), Ok(false));
         assert_eq!(m.current, Slot::Custom(0));
         let after = m.current_mut().and_then(|d| from_dock(d)).map(|l| l.panels());
         assert_eq!(before, after);
         assert!(before.is_some_and(|p| p.contains(&PanelId::History)));
-        assert_eq!(m.save_current_as("  "), Err(()));
+        assert_eq!(m.save_current_as("  ", &[]), Err(SaveError::EmptyName));
     }
 
     #[test]
     fn replacing_a_custom_workspace_uses_the_new_base_for_reset() {
         let mut manager = WorkspaceManager::new(WorkspaceKind::Drawing);
-        assert_eq!(manager.save_current_as("Studio"), Ok(false));
+        assert_eq!(manager.save_current_as("Studio", &[]), Ok(false));
         manager.current = Slot::Builtin(WorkspaceKind::Compositing);
-        assert_eq!(manager.save_current_as("Studio"), Ok(false));
+        assert_eq!(manager.save_current_as("Studio", &[]), Ok(false));
         assert_eq!(manager.current, Slot::Custom(0));
         assert_eq!(manager.current_kind(), WorkspaceKind::Compositing);
 
@@ -238,6 +321,50 @@ mod tests {
             .and_then(|dock| from_dock(dock))
             .map(|layout| layout.to_text());
         assert_eq!(after, before);
+    }
+
+    #[test]
+    fn builtin_workspace_names_cannot_be_reused() {
+        let mut m = WorkspaceManager::new(WorkspaceKind::Drawing);
+        assert_eq!(
+            m.save_current_as(" drawing ", &["Drawing", "Animation"]),
+            Err(SaveError::ReservedName)
+        );
+        assert!(m.customs.is_empty());
+        assert_eq!(m.current, Slot::Builtin(WorkspaceKind::Drawing));
+    }
+
+    fn main_panels(m: &mut WorkspaceManager) -> Vec<PanelId> {
+        let mut p = m.current_mut().and_then(|d| from_dock(d)).map(|l| l.panels()).unwrap_or_default();
+        p.sort();
+        p
+    }
+
+    #[test]
+    fn keyboard_move_relocates_panels_without_losing_or_duplicating_them() {
+        let mut m = WorkspaceManager::new(WorkspaceKind::Drawing);
+        let all = main_panels(&mut m);
+        assert!(m.move_panel(PanelId::Layers, DockEdge::Right));
+        match m.current_mut().and_then(|d| from_dock(d)) {
+            Some(Layout::Split {
+                axis: Axis::Row, second, ..
+            }) => assert_eq!(second.panels(), vec![PanelId::Layers]),
+            other => panic!("Layers should sit at the right edge: {other:?}"),
+        }
+        assert_eq!(main_panels(&mut m), all);
+        // Floating windows keep the panel open but outside the main area.
+        assert!(m.move_panel(PanelId::ToolProps, DockEdge::Floating));
+        assert!(m.is_open(PanelId::ToolProps));
+        assert!(!main_panels(&mut m).contains(&PanelId::ToolProps));
+        assert!(m.move_panel(PanelId::ToolProps, DockEdge::Bottom));
+        assert_eq!(main_panels(&mut m), all);
+        // A closed panel cannot be moved, and the last main panel stays put.
+        assert!(!m.move_panel(PanelId::History, DockEdge::Left));
+        if let Some(d) = m.current_mut() {
+            *d = to_dock(&Layout::tabs(&[PanelId::Canvas]));
+        }
+        assert!(!m.move_panel(PanelId::Canvas, DockEdge::Floating));
+        assert_eq!(main_panels(&mut m), vec![PanelId::Canvas]);
     }
 
     #[test]

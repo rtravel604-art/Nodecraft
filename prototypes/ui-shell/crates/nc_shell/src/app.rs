@@ -10,7 +10,7 @@ use nc_ui_model::tools::{ToolId, ToolState, tool_for_shortcut};
 use nc_ui_model::workspace::{PanelId, WorkspaceKind};
 
 use crate::canvas::CanvasView;
-use crate::dock::{Slot, WorkspaceManager};
+use crate::dock::{DockEdge, SaveError, Slot, WorkspaceManager};
 use crate::style::{self, c};
 
 /// Requests from panels. Document changes are always `Scene` commands.
@@ -29,6 +29,7 @@ pub enum Intent {
     Status(Msg),
     SwitchWorkspace(Slot),
     ToggleTheme,
+    MovePanel(PanelId, DockEdge),
 }
 
 /// Command-line options (used for demos and screenshots).
@@ -116,6 +117,8 @@ pub struct PanelCtx<'a> {
     pub canvas: &'a mut CanvasView,
     pub renaming: &'a mut Option<(LayerId, String)>,
     pub intents: &'a mut Vec<Intent>,
+    /// Widgets on which Space plays/pauses (and pans the canvas) while focused.
+    pub space_surfaces: &'a mut Vec<egui::Id>,
     /// Workspaces for the selector, and the one showing.
     pub workspace_list: Vec<(Slot, String)>,
     pub current_workspace: Slot,
@@ -129,6 +132,8 @@ impl PanelCtx<'_> {
 
 struct Viewer<'a> {
     ctx: PanelCtx<'a>,
+    /// Panels the current workspace requires; their tabs cannot be closed.
+    required: &'static [PanelId],
 }
 
 impl TabViewer for Viewer<'_> {
@@ -161,8 +166,7 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn is_closeable(&self, tab: &PanelId) -> bool {
-        // The canvas is required in every workspace that shows it.
-        *tab != PanelId::Canvas
+        !self.required.contains(tab)
     }
 
     fn scroll_bars(&self, tab: &PanelId) -> [bool; 2] {
@@ -188,6 +192,8 @@ pub struct ShellApp {
     status: Msg,
     layer_counter: u32,
     applied_theme: Option<ThemeKind>,
+    /// Space surfaces registered by the panels in the previous frame.
+    space_surfaces: Vec<egui::Id>,
 }
 
 impl ShellApp {
@@ -215,6 +221,7 @@ impl ShellApp {
             status: Msg::StatusReady,
             layer_counter: 3,
             applied_theme: None,
+            space_surfaces: Vec::new(),
         };
         app.apply_theme(ctx);
         app
@@ -321,6 +328,13 @@ impl ShellApp {
             Intent::Status(m) => self.status = m,
             Intent::SwitchWorkspace(slot) => self.workspaces.current = slot,
             Intent::ToggleTheme => self.theme = Theme::new(self.theme.kind.toggled()),
+            Intent::MovePanel(panel, edge) => {
+                self.status = if self.workspaces.move_panel(panel, edge) {
+                    Msg::StatusPanelMoved
+                } else {
+                    Msg::StatusPanelNotMoved
+                };
+            }
         }
         self.rows.reconcile(&self.scene, prev_index);
         self.transport.reconcile_selection(&self.scene);
@@ -361,17 +375,26 @@ impl ShellApp {
             }
         }
         let frames = self.scene.frame_count();
+        // Space belongs to playback only when nothing is focused or the canvas
+        // or timeline grid is; a focused button, checkbox or menu keeps Space
+        // for its own activation.
+        let focused = ctx.memory(|m| m.focused());
+        let space_for_playback = focused.is_none_or(|id| self.space_surfaces.contains(&id));
         ctx.input_mut(|i| {
-            // Space toggles playback on release, and only if it was not held
-            // as the canvas pan modifier. The press is consumed so it does not
-            // also activate a focused button.
-            let _ = i.consume_key(Modifiers::NONE, Key::Space);
             let released = i
                 .events
                 .iter()
                 .any(|e| matches!(e, egui::Event::Key { key: Key::Space, pressed: false, modifiers, .. } if modifiers.is_none()));
-            if released && !self.canvas.take_space_pan() {
-                self.transport.toggle_play();
+            if space_for_playback {
+                // Toggle on release, and only if Space was not held as the
+                // canvas pan modifier. The press is consumed so the canvas or
+                // grid does not also treat it as a click.
+                let _ = i.consume_key(Modifiers::NONE, Key::Space);
+                if released && !self.canvas.take_space_pan() {
+                    self.transport.toggle_play();
+                }
+            } else if released {
+                let _ = self.canvas.take_space_pan();
             }
             if i.consume_key(Modifiers::NONE, Key::Comma) {
                 self.transport.step(-1, frames);
@@ -481,6 +504,21 @@ impl ShellApp {
                         }
                     }
                 });
+                // Keyboard alternative to dragging tabs between dock positions.
+                ui.menu_button(t(Msg::MovePanel), |ui| {
+                    for p in PanelId::ALL {
+                        if !self.workspaces.is_open(p) {
+                            continue;
+                        }
+                        ui.menu_button(p.title().text(lang), |ui| {
+                            for edge in DockEdge::ALL {
+                                if ui.button(t(edge.label())).clicked() {
+                                    intents.push(Intent::MovePanel(p, edge));
+                                }
+                            }
+                        });
+                    }
+                });
             });
             ui.menu_button(t(Msg::MenuHelp), |ui| {
                 if ui.button(t(Msg::About)).clicked() {
@@ -576,7 +614,8 @@ impl ShellApp {
             });
             if save {
                 let name = name.clone();
-                match self.workspaces.save_current_as(&name) {
+                let builtin: Vec<&str> = WorkspaceKind::ALL.iter().map(|k| k.title().text(lang)).collect();
+                match self.workspaces.save_current_as(&name, &builtin) {
                     Ok(repaired) => {
                         self.status = if repaired {
                             Msg::StatusLayoutRepaired
@@ -585,7 +624,8 @@ impl ShellApp {
                         };
                         close = true;
                     }
-                    Err(()) => self.status = Msg::StatusEmptyName,
+                    Err(SaveError::EmptyName) => self.status = Msg::StatusWorkspaceNameEmpty,
+                    Err(SaveError::ReservedName) => self.status = Msg::StatusWorkspaceNameReserved,
                 }
             }
             if close {
@@ -640,7 +680,10 @@ impl ShellApp {
 
         let workspace_list = self.workspace_list();
         let current_workspace = self.workspaces.current.clone();
+        let required = self.workspaces.current_kind().required();
+        self.space_surfaces.clear();
         let mut viewer = Viewer {
+            required,
             ctx: PanelCtx {
                 lang: self.lang,
                 theme: &self.theme,
@@ -651,6 +694,7 @@ impl ShellApp {
                 canvas: &mut self.canvas,
                 renaming: &mut self.renaming,
                 intents: &mut intents,
+                space_surfaces: &mut self.space_surfaces,
                 workspace_list,
                 current_workspace,
             },
@@ -665,6 +709,7 @@ impl ShellApp {
                     .show_inside(ui, &mut viewer);
             }
         });
+        self.rows.end_frame();
 
         self.dialogs(&ctx);
         for intent in intents {
@@ -931,6 +976,246 @@ mod tests {
         i.events.push(key(Key::Space, false));
         let _ = frame(&ctx, &mut app, i);
         assert!(!app.transport.playing, "panning with Space must not toggle playback");
+    }
+
+    /// Scrolls the shared rows to the end with many layers in a custom layout
+    /// and returns the settled shared offset.
+    fn settled_scroll(layout: &nc_ui_model::workspace::Layout) -> f32 {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        for _ in 0..40 {
+            app.handle(Intent::NewLayer);
+        }
+        if let Some(dock) = app.workspaces.current_mut() {
+            *dock = crate::dock::to_dock(layout);
+        }
+        app.rows.scroll_y = 1.0e6;
+        for _ in 0..4 {
+            let _ = frame(&ctx, &mut app, input());
+        }
+        app.rows.scroll_y
+    }
+
+    #[test]
+    fn a_taller_layers_panel_does_not_limit_timeline_scrolling() {
+        use nc_ui_model::workspace::{Axis, Layout};
+        // The timeline gets the same short area in both layouts; in the second
+        // the layers panel below it is much taller, so its own scroll range is
+        // smaller than the timeline's.
+        let timeline_only = Layout::split(
+            Axis::Column,
+            0.3,
+            Layout::tabs(&[PanelId::Timeline]),
+            Layout::tabs(&[PanelId::Canvas]),
+        );
+        let with_layers = Layout::split(
+            Axis::Column,
+            0.3,
+            Layout::tabs(&[PanelId::Timeline]),
+            Layout::tabs(&[PanelId::Layers]),
+        );
+        let alone = settled_scroll(&timeline_only);
+        let shared = settled_scroll(&with_layers);
+        assert!(alone > 0.0, "40 layers must overflow the short timeline");
+        assert!(
+            (shared - alone).abs() < 1.0,
+            "the timeline must still reach its last row: shared {shared}, timeline alone {alone}"
+        );
+    }
+
+    /// (role, name) of every accessibility node in a frame's output; for
+    /// text labels the name is their value.
+    fn frame_nodes(full: &egui::FullOutput) -> Vec<(egui::Role, String)> {
+        full.platform_output
+            .accesskit_update
+            .as_ref()
+            .map(|u| {
+                u.nodes
+                    .iter()
+                    .map(|(_, n)| (n.role(), n.label().or(n.value()).unwrap_or_default().to_owned()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn focused_label(full: &egui::FullOutput) -> Option<String> {
+        let update = full.platform_output.accesskit_update.as_ref()?;
+        update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == update.focus)
+            .and_then(|(_, n)| n.label().map(str::to_owned))
+    }
+
+    /// Presses Tab until the widget named `label` has keyboard focus and
+    /// returns the frame output in which it is focused.
+    fn tab_to(app: &mut ShellApp, ctx: &egui::Context, label: &str) -> egui::FullOutput {
+        ctx.enable_accesskit();
+        for _ in 0..400 {
+            let mut i = input();
+            i.events.push(key(Key::Tab, true));
+            i.events.push(key(Key::Tab, false));
+            let _ = frame(ctx, app, i);
+            let full = frame(ctx, app, input());
+            if focused_label(&full).as_deref() == Some(label) {
+                return full;
+            }
+        }
+        panic!("Tab never reached {label}");
+    }
+
+    #[test]
+    fn space_activates_a_focused_button_instead_of_toggling_playback() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let _ = tab_to(&mut app, &ctx, Msg::Loop.text(Lang::En));
+        let looping = app.transport.looping;
+        for pressed in [true, false] {
+            let mut i = input();
+            i.events.push(key(Key::Space, pressed));
+            let _ = frame(&ctx, &mut app, i);
+        }
+        assert_eq!(app.transport.looping, !looping, "Space activates the focused toggle");
+        assert!(!app.transport.playing, "Space on a focused control must not start playback");
+    }
+
+    #[test]
+    fn keyboard_focus_shows_the_tooltip() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let Some(eraser) = TOOLS.iter().find(|d| d.id == ToolId::Eraser) else {
+            panic!("missing eraser tool")
+        };
+        let label = eraser.label.text(Lang::En);
+        let tip = format!("{label} ({})\n{}", eraser.shortcut, eraser.help.text(Lang::En));
+        let full = tab_to(&mut app, &ctx, label);
+        let full = if frame_nodes(&full).iter().any(|(_, l)| *l == tip) {
+            full
+        } else {
+            frame(&ctx, &mut app, input())
+        };
+        assert!(
+            frame_nodes(&full).iter().any(|(_, l)| *l == tip),
+            "the tooltip of a keyboard-focused tool must be shown"
+        );
+    }
+
+    #[test]
+    fn required_panel_tabs_offer_no_close_button() {
+        for kind in [WorkspaceKind::Drawing, WorkspaceKind::Compositing] {
+            let ctx = ctx_with_fonts();
+            let mut o = options();
+            o.workspace = kind;
+            let mut app = ShellApp::new(&ctx, o);
+            let close = a11y_nodes(&mut app, &ctx)
+                .iter()
+                .filter(|(r, l, _)| *r == egui::Role::Button && l == "Close tab")
+                .count();
+            let tabs = kind.template().panels().len();
+            assert_eq!(close, tabs - kind.required().len(), "{kind:?}");
+        }
+    }
+
+    /// Screen rectangle of the canvas, from the accessibility tree.
+    fn canvas_rect(app: &mut ShellApp, ctx: &egui::Context) -> egui::Rect {
+        ctx.enable_accesskit();
+        for _ in 0..3 {
+            let full = frame(ctx, app, input());
+            if let Some(update) = &full.platform_output.accesskit_update
+                && let Some(b) = update
+                    .nodes
+                    .iter()
+                    .find(|(_, n)| n.role() == egui::Role::Canvas)
+                    .and_then(|(_, n)| n.bounds())
+            {
+                return egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32));
+            }
+        }
+        panic!("no canvas node");
+    }
+
+    /// A primary-button drag straight down through `from` and `to`.
+    fn drag(ctx: &egui::Context, app: &mut ShellApp, from: egui::Pos2, to: egui::Pos2) {
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let mut events = vec![vec![egui::Event::PointerMoved(from)], vec![button(from, true)]];
+        let steps = 100;
+        for k in 1..=steps {
+            events.push(vec![egui::Event::PointerMoved(from.lerp(to, k as f32 / steps as f32))]);
+        }
+        events.push(vec![button(to, false)]);
+        for e in events {
+            let mut i = input();
+            i.events = e;
+            let _ = frame(ctx, app, i);
+        }
+    }
+
+    #[test]
+    fn eraser_leaves_hidden_layers_untouched() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let Some(ground) = app.scene.layers().iter().find(|l| l.name == "Ground line").map(|l| l.id) else {
+            panic!("missing demo layer")
+        };
+        let strokes = |app: &ShellApp| {
+            app.scene
+                .layer(ground)
+                .and_then(|l| l.drawing_at(0).and_then(|d| l.drawings.get(&d)))
+                .map_or(0, Vec::len)
+        };
+        app.rows.active = Some(ground);
+        app.tools.activate(ToolId::Eraser);
+        app.handle(Intent::Scene(SceneCommand::SetVisible(ground, false)));
+        let before = strokes(&app);
+        assert!(before > 0);
+        // The ground line crosses the canvas centre line below the centre.
+        let r = canvas_rect(&mut app, &ctx);
+        let (from, to) = (
+            r.center() - egui::vec2(0.0, r.height() * 0.3),
+            r.center() + egui::vec2(0.0, r.height() * 0.45),
+        );
+        drag(&ctx, &mut app, from, to);
+        assert_eq!(strokes(&app), before, "a hidden layer must not be erased");
+        assert_eq!(app.status, Msg::StatusLayerHidden);
+        // Control: the same gesture erases once the layer is shown again.
+        app.handle(Intent::Scene(SceneCommand::SetVisible(ground, true)));
+        drag(&ctx, &mut app, from, to);
+        assert!(strokes(&app) < before, "the gesture must reach the stroke");
+    }
+
+    fn press(ctx: &egui::Context, app: &mut ShellApp, k: Key) {
+        let mut i = input();
+        i.events.push(key(k, true));
+        i.events.push(key(k, false));
+        let _ = frame(ctx, app, i);
+        let _ = frame(ctx, app, input());
+    }
+
+    #[test]
+    fn panels_can_be_moved_with_the_keyboard_alone() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        for label in [
+            Msg::MenuWindow.text(Lang::En),
+            Msg::MovePanel.text(Lang::En),
+            Msg::PanelLayers.text(Lang::En),
+            Msg::DockRight.text(Lang::En),
+        ] {
+            let _ = tab_to(&mut app, &ctx, label);
+            press(&ctx, &mut app, Key::Enter);
+        }
+        assert_eq!(app.status, Msg::StatusPanelMoved);
+        match app.workspaces.current_mut().and_then(|d| crate::dock::from_dock(d)) {
+            Some(nc_ui_model::workspace::Layout::Split { second, .. }) => {
+                assert_eq!(second.panels(), vec![PanelId::Layers]);
+            }
+            other => panic!("Layers should be at the right edge: {other:?}"),
+        }
     }
 
     #[test]

@@ -47,4 +47,13 @@ The reviewed implementation was introduced in `a494030593151e2f87cd7de00207c94fa
 
 The paths and formulas for the icon shapes and demo strokes are present in the implementation. Tests use constructed scenes, layouts and inputs, including synthetic selections and stroke coordinates. The authoring history of the design, original reference-access method, and any required role separation remain unverified. The available artifacts alone do not establish those facts. The prototype incorporates no findings from operating a reference application during this review.
 
-Public framework research sources and their scope are recorded in [the evaluation](docs/ui-framework-evaluation.md). Dependency source records and licence texts are listed in [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE). Review under the approved root dependency policy is pending the decision on ADR 0003.
+Public framework research sources and their scope are recorded in [the evaluation](docs/ui-framework-evaluation.md). Dependency source records and licence texts are listed in [ATTRIBUTION.md](ATTRIBUTION.md), [NOTICE](NOTICE) and [the dependency inventory](prototypes/ui-shell/DEPENDENCIES.md). Review under the approved root dependency policy is pending the decision on ADR 0003.
+
+The 2026-12-13 remediation (issue #9) used only these public sources:
+
+- the published crates.io archives, checked against `Cargo.lock`;
+- licence files at the upstream revisions recorded in those archives;
+- the public OpenType specification, for the font structure check (cited in `fonts.rs`);
+- the public pages cited in [docs/feature-names.md](docs/feature-names.md).
+
+No reference application was operated, and no proprietary installation, binary or capture was inspected. The observer and implementer separation in AGENTS.md 2.2 therefore did not arise for this work. Third-party licence texts were copied without changing their wording. Thirteen had only whitespace normalised, as listed in [TEXTS.md](licenses/prototype/TEXTS.md). The defect fixes and regression tests were written for this remediation using synthetic inputs. The authoring history of the earlier commits remains unverified, as stated above.

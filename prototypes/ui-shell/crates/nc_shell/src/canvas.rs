@@ -88,6 +88,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     let theme = *ctx.theme;
     let col = theme.colors;
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
+    ctx.space_surfaces.push(resp.id);
     let center = rect.center();
     let frame = ctx.transport.frame;
     let [cw, ch] = ctx.scene.camera_size;
@@ -175,6 +176,9 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             ToolId::Eraser if !panning => {
                 if layer.locked {
                     ctx.intents.push(Intent::Status(Msg::StatusLayerLocked));
+                } else if !layer.visible {
+                    // Hidden artwork cannot be seen, so it must not be erased either.
+                    ctx.intents.push(Intent::Status(Msg::StatusLayerHidden));
                 } else if let Some(strokes) = layer.drawing_at(frame).and_then(|d| layer.drawings.get(&d)) {
                     let radius = ctx.tools.settings.eraser.size * 0.5 / ctx.canvas.zoom.max(ZOOM_MIN);
                     let hit = strokes_hit(strokes, p, radius);
@@ -277,13 +281,15 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                         toggled: None,
                         enabled: true,
                     };
-                    if icon_button(ui, &theme, Icon::Add, "Zoom in", "Zoom in (scroll)", 30.0, on).clicked() {
+                    let lang = ctx.lang;
+                    let t = |m: Msg| m.text(lang);
+                    if icon_button(ui, &theme, Icon::Add, t(Msg::ZoomIn), t(Msg::ZoomInHint), 30.0, on).clicked() {
                         ctx.canvas.zoom_at(center, center, 1.25);
                     }
-                    if icon_button(ui, &theme, Icon::Minus, "Zoom out", "Zoom out (scroll)", 30.0, on).clicked() {
+                    if icon_button(ui, &theme, Icon::Minus, t(Msg::ZoomOut), t(Msg::ZoomOutHint), 30.0, on).clicked() {
                         ctx.canvas.zoom_at(center, center, 0.8);
                     }
-                    if icon_button(ui, &theme, Icon::Redo, "Rotate", "Rotate 15° (Shift+scroll for 5°)", 30.0, on).clicked() {
+                    if icon_button(ui, &theme, Icon::Redo, t(Msg::RotateView), t(Msg::RotateViewHint), 30.0, on).clicked() {
                         ctx.canvas.rotation += 15f32.to_radians();
                     }
                     if icon_button(ui, &theme, Icon::Loop, ctx.t(Msg::ResetView), ctx.t(Msg::ResetView), 30.0, on).clicked() {

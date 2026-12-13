@@ -194,6 +194,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
         .vertical_scroll_offset(ctx.rows.scroll_y)
         .show_viewport(ui, |ui, viewport| {
             let (area, resp) = ui.allocate_exact_size(content, Sense::click_and_drag());
+            ctx.space_surfaces.push(resp.id);
             let p = ui.painter();
             let origin = area.min;
             let visible = Rect::from_min_size(origin + viewport.min.to_vec2(), viewport.size());
@@ -332,9 +333,11 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Grid, true, &name));
         });
     let off = out.state.clamped_offset();
+    let max_offset_y = out.content_size.y - out.inner_rect.height();
     let mut changed = keyboard_scrolled;
-    if !keyboard_scrolled && (off.y - ctx.rows.scroll_y).abs() > 0.5 {
-        ctx.rows.scroll_y = off.y;
+    if keyboard_scrolled {
+        ctx.rows.note_scroll_range(max_offset_y);
+    } else if ctx.rows.sync_panel_scroll(off.y, max_offset_y) {
         changed = true;
     }
     if !keyboard_scrolled && (off.x - ctx.transport.scroll_x).abs() > 0.5 {

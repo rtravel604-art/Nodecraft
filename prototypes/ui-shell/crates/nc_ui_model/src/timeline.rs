@@ -12,6 +12,8 @@ pub struct RowsView {
     pub active: Option<LayerId>,
     pub row_height: f32,
     pub scroll_y: f32,
+    /// Largest scroll range any panel reported in the current frame.
+    frame_range: Option<f32>,
 }
 
 impl RowsView {
@@ -20,6 +22,7 @@ impl RowsView {
             active: None,
             row_height,
             scroll_y: 0.0,
+            frame_range: None,
         }
     }
 
@@ -30,6 +33,45 @@ impl RowsView {
             let layers = scene.layers();
             let idx = previous_index.unwrap_or(0).min(layers.len().saturating_sub(1));
             self.active = layers.get(idx).map(|l| l.id);
+        }
+    }
+
+    /// Records the scroll range (largest valid offset) of one panel showing
+    /// the rows this frame.
+    pub fn note_scroll_range(&mut self, max_offset: f32) {
+        let max = if max_offset.is_finite() { max_offset.max(0.0) } else { 0.0 };
+        self.frame_range = Some(self.frame_range.map_or(max, |m| m.max(max)));
+    }
+
+    /// Reconciles one panel's scroll area with the shared offset.
+    ///
+    /// Each panel shows the shared offset clamped to its own range. Only a
+    /// change the panel made itself (wheel, drag or scroll bar) is written
+    /// back, so a taller panel with a smaller range cannot pull a shorter one
+    /// away from its last rows. Returns true if the shared offset changed.
+    pub fn sync_panel_scroll(&mut self, observed: f32, max_offset: f32) -> bool {
+        self.note_scroll_range(max_offset);
+        let max = if max_offset.is_finite() { max_offset.max(0.0) } else { 0.0 };
+        if !observed.is_finite() {
+            return false;
+        }
+        let shown = self.scroll_y.clamp(0.0, max);
+        if (observed - shown).abs() > 0.5 {
+            self.scroll_y = observed.clamp(0.0, max);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Ends a frame: keeps the shared offset within the largest range any
+    /// panel showed, so it does not stay past the end after rows are removed.
+    pub fn end_frame(&mut self) {
+        if !self.scroll_y.is_finite() {
+            self.scroll_y = 0.0;
+        }
+        if let Some(max) = self.frame_range.take() {
+            self.scroll_y = self.scroll_y.clamp(0.0, max);
         }
     }
 
@@ -295,6 +337,25 @@ mod tests {
         assert!(rows.scroll_y <= 200.0 && rows.scroll_y + 100.0 >= 220.0);
         rows.scroll_to_show(0, 100.0);
         assert_eq!(rows.scroll_y, 0.0);
+    }
+
+    #[test]
+    fn shared_scroll_follows_user_changes_but_not_panel_clamping() {
+        // A short panel (range 300) and a tall one (range 100) share rows.
+        let mut rows = RowsView::new(20.0);
+        rows.scroll_y = 300.0;
+        assert!(!rows.sync_panel_scroll(300.0, 300.0));
+        assert!(!rows.sync_panel_scroll(100.0, 100.0), "clamping alone is not a user scroll");
+        rows.end_frame();
+        assert_eq!(rows.scroll_y, 300.0);
+        // The user scrolls the tall panel up: both follow.
+        assert!(rows.sync_panel_scroll(40.0, 100.0));
+        assert_eq!(rows.scroll_y, 40.0);
+        // Rows were removed: the offset is pulled back into the new range.
+        rows.scroll_y = 900.0;
+        rows.note_scroll_range(120.0);
+        rows.end_frame();
+        assert_eq!(rows.scroll_y, 120.0);
     }
 
     #[test]

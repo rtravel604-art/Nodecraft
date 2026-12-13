@@ -290,6 +290,11 @@ pub fn icon_button(ui: &mut Ui, theme: &Theme, icon: Icon, label: &str, tooltip:
         Some(pressed) => resp.widget_info(|| egui::WidgetInfo::selected(role, enabled, pressed, &label_owned)),
         None => resp.widget_info(|| egui::WidgetInfo::labeled(role, enabled, &label_owned)),
     }
+    // Keyboard users get the same tooltip when focus arrives by Tab or arrows.
+    let keyboard_focus = resp.focused_via().is_some_and(|via| via != egui::FocusDirection::None);
+    if keyboard_focus && !resp.hovered() {
+        resp.show_tooltip_text(tooltip);
+    }
     resp = resp.on_hover_text(tooltip);
     resp
 }

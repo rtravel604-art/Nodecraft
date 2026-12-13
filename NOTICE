@@ -1,25 +1,49 @@
-# Native UI prototype third-party notices
+# Third-party notices
 
-The following source and licence records accompany the experimental UI shell. The notices and copyright statements for the retained texts are in the linked directories. The root [licence decision](docs/adr/0003-native-ui-toolkit.md) is proposed.
+Nodecraft's own code is licensed under MIT OR Apache-2.0. This file records the third-party notices that apply to the experimental native UI prototype in [`prototypes/ui-shell`](prototypes/ui-shell) (issue #9).
 
-| Component | Source package | Reported expression | Retained licence material |
+The repository holds source code only. Cargo downloads the prototype's dependencies, and this repository does not redistribute their source. No prototype binary is released or distributed. The obligations below apply to anyone who distributes a prototype binary. They are recorded now so that any later release decision starts from complete information. The retained texts govern; the summaries here are not legal advice. Neither this file nor a passing `cargo deny` result establishes licence compliance, and legal review is required before any release (AGENTS.md 2.8).
+
+## Where the material is
+
+- [ATTRIBUTION.md](ATTRIBUTION.md): one row per crates.io package that the prototype builds for Windows (x86_64 MSVC), Linux (x86_64 GNU) or macOS (aarch64 and x86_64), with its version, holders, source, declared and selected licence, and licence texts. There are 276 rows.
+- [prototypes/ui-shell/DEPENDENCIES.md](prototypes/ui-shell/DEPENDENCIES.md): the full inventory of the 371 locked packages, including whether each is linked or build-only on each platform, upstream text revisions and per-package notes.
+- [licenses/prototype/texts](licenses/prototype/texts): 177 distinct licence, copyright and notice texts with unchanged wording. [TEXTS.md](licenses/prototype/TEXTS.md) lists their checksums and the packages that use each one. 13 texts had only trailing spaces, carriage returns or trailing blank lines removed so that they pass `git diff --check`. Both the original and the retained checksums are listed. One text is an excerpt (see "Khronos EGL registry" below).
+
+## Selected licences and binary-distribution obligations
+
+Where a package offers a choice, MIT is selected where offered, otherwise Apache-2.0. All terms joined by `AND` apply.
+
+| Selected licence | Packages | What a binary distribution carries (summary; the retained text governs) |
+|---|---|---|
+| MIT | 246 alone; also part of 8 combined selections below | The copyright notice and permission notice. |
+| Apache-2.0 | 13 alone (accesskit_winit, gethostname, gl_generator, glutin, glutin_egl_sys, glutin_glx_sys, glutin_wgl_sys, khronos_api, moxcms, pxfm, self_cell, unicode-general-category, winit); dpi as `Apache-2.0 AND MIT` | A copy of the licence. None of these packages ships a `NOTICE` file, and none is modified. |
+| MIT AND BSD-3-Clause | accesskit, accesskit_consumer, accesskit_atspi_common (Linux), accesskit_macos (macOS), accesskit_windows (Windows) | The MIT terms and, for the Chromium-derived code, the BSD-3-Clause copyright notice, conditions and disclaimer in the documentation or other materials. The Chromium authors' names may not be used to endorse or promote the product. |
+| MIT AND Unicode-3.0 | unicode-ident, unicode-properties | Both notices. |
+| Unicode-3.0 | yoke, zerofrom (their derive crates are build-only) | The copyright and permission notice with the copies or in the associated documentation. |
+| Zlib | foldhash 0.2.0, foldhash 0.1.5 (Linux) | Do not misrepresent the origin. Mark altered source. The notice must stay in any source distribution. |
+| BSL-1.0 | clipboard-win, error-code (Windows) | Notice not required for copies that are solely machine-executable object code. It is required in source copies. |
+| ISC | libloading | The copyright and permission notice. |
+
+## Specific notices
+
+- **AccessKit, Chromium-derived code (BSD-3-Clause).** Five AccessKit crates contain files derived from Chromium. The published package metadata declares only `MIT OR Apache-2.0`, and the archives contain no Chromium licence. `LICENSE.chromium` ("Copyright 2015 The Chromium Authors") was taken from the upstream revision that each archive records and is retained. The proposed root policy declares the combined expression (see [ADR 0003](docs/adr/0003-native-ui-toolkit.md)).
+- **Khronos EGL registry.** On Windows and Linux, the build script of glutin_egl_sys 0.7.1 generates EGL bindings from `egl.xml` in khronos_api 3.1.0, and those bindings are compiled in. That file carries a Khronos notice ("Copyright (c) 2013-2017 The Khronos Group Inc.", an MIT-style grant covering "the Materials"). It requires the notice to be included "in all copies or substantial portions of the Materials". The notice is retained as an excerpt (lines 4-23) of the file. The OpenGL, GLX and WGL registries used for the other bindings are Apache-2.0. The ANGLE and WebGL registries in khronos_api are not used.
+- **dpi 0.1.2.** Contains code derived from libm and musl. `LICENSE-LIBM-MIT` lists the upstream copyright holders and is retained.
+- **cfg_aliases 0.2.2** (build-only). Ships `NOTICES.md`, a third-party MIT notice, which is retained.
+- **harfrust 0.15.0.** Contains tables generated from Unicode data and HarfBuzz scripts. The generated files point to the Unicode terms of use. The Unicode-3.0 text is retained (shared with yoke and zerofrom).
+- **rustix 0.38.44 and 1.1.6** (Linux). The vDSO parser is derived from a Linux kernel selftest released under CC0-1.0. CC0-1.0 imposes no notice obligation.
+- **Alternatives not selected.** self_cell (`Apache-2.0 OR GPL-2.0-only`; Apache-2.0 selected), moxcms and pxfm (`BSD-3-Clause OR Apache-2.0`; Apache-2.0 selected), and zerocopy (BSD-2-Clause alternative; MIT selected). The optional `with-gpl-data` feature of tree_magic_mini is not enabled.
+
+## Unresolved items
+
+These items block any binary release of the prototype until a maintainer or legal decision resolves them. `cargo deny` does not detect any of them, because each concerns material inside a package rather than the package's declared licence.
+
+| Item | Platforms | Detail | Status |
 |---|---|---|---|
-| egui and eframe 0.38.0 | [egui upstream revision](https://github.com/emilk/egui/tree/21a8dcf42b84f2e8cbdcfd8b2b414488535d0d67) | `MIT OR Apache-2.0` | [egui and eframe](licenses/prototype/egui-0.38.0) |
-| egui_dock 0.23.0 | [published release](https://docs.rs/crate/egui_dock/0.23.0) | `MIT` | [Upstream notice](https://github.com/anhosh/egui_dock/blob/main/LICENSE). Confirm against the source archive at the locked version. |
-| foldhash 0.1.5 / 0.2.0 | [foldhash-0.1.5](https://crates.io/crates/foldhash/0.1.5), [foldhash-0.2.0](https://crates.io/crates/foldhash/0.2.0) | `Zlib` | [foldhash-0.1.5](licenses/prototype/foldhash-0.1.5), [foldhash-0.2.0](licenses/prototype/foldhash-0.2.0) |
-| slotmap 1.1.1 | [slotmap-1.1.1](https://crates.io/crates/slotmap/1.1.1) | `Zlib` | [slotmap-1.1.1](licenses/prototype/slotmap-1.1.1) |
-| zlib-rs 0.6.9 | [zlib-rs-0.6.9](https://crates.io/crates/zlib-rs/0.6.9) | `Zlib` | [zlib-rs-0.6.9](licenses/prototype/zlib-rs-0.6.9) |
-| clipboard-win 5.5.0 | [clipboard-win-5.5.0](https://crates.io/crates/clipboard-win/5.5.0) | `BSL-1.0` | [clipboard-win-5.5.0](licenses/prototype/clipboard-win-5.5.0) |
-| error-code 3.4.0 | [error-code-3.4.0](https://crates.io/crates/error-code/3.4.0) | `BSL-1.0` | [error-code-3.4.0](licenses/prototype/error-code-3.4.0) |
-| libloading 0.8.9 | [libloading-0.8.9](https://crates.io/crates/libloading/0.8.9) | `ISC` | [libloading-0.8.9](licenses/prototype/libloading-0.8.9) |
-| yoke 0.8.4 | [yoke-0.8.4](https://crates.io/crates/yoke/0.8.4) | `Unicode-3.0` | [yoke-0.8.4](licenses/prototype/yoke-0.8.4) |
-| zerofrom 0.1.8 | [zerofrom-0.1.8](https://crates.io/crates/zerofrom/0.1.8) | `Unicode-3.0` | [zerofrom-0.1.8](licenses/prototype/zerofrom-0.1.8) |
-| unicode-ident 1.0.27 | [unicode-ident-1.0.27](https://crates.io/crates/unicode-ident/1.0.27) | `(MIT OR Apache-2.0) AND Unicode-3.0` | [unicode-ident-1.0.27](licenses/prototype/unicode-ident-1.0.27) |
-| unicode-properties 0.1.5 | [unicode-properties-0.1.5](https://crates.io/crates/unicode-properties/0.1.5) | `(MIT OR Apache-2.0) AND Unicode-3.0` | [unicode-properties-0.1.5](licenses/prototype/unicode-properties-0.1.5) |
-| zerocopy 0.8.66 | [zerocopy-0.8.66](https://crates.io/crates/zerocopy/0.8.66) | `BSD-2-Clause OR Apache-2.0 OR MIT` | [zerocopy-0.8.66](licenses/prototype/zerocopy-0.8.66) |
-| num_enum 0.7.6 | [num_enum-0.7.6](https://crates.io/crates/num_enum/0.7.6) | `BSD-3-Clause OR MIT OR Apache-2.0` | [num_enum-0.7.6](licenses/prototype/num_enum-0.7.6) |
-| moxcms 0.8.2 and pxfm 0.2.1 | [moxcms](https://github.com/awxkee/moxcms/tree/0.8.2), [pxfm](https://github.com/awxkee/pxfm/tree/0.2.1) | `BSD-3-Clause OR Apache-2.0` | Exact Apache-2.0 release texts and any applicable notices remain to be confirmed. |
-
-The clipboard-win text was retrieved from the source revision recorded in version 5.5.0's package metadata, [a71229f](https://github.com/DoumanAsh/clipboard-win/blob/a71229f8eab05000491982a0e6b4b3e66b3e0c6c/LICENSE). Trailing whitespace was normalized in the two retained zerocopy MIT and Apache notices and in the zlib-rs licence. The lockfile includes optional and platform-specific packages. The complete record of active transitive dependencies, applicable licences and notices is pending cross-target resolution.
-
-See prototypes/ui-shell/DEPENDENCIES.md for per-component sources, declared licence evidence and the top-level upstream files identified so far.
+| Wayland protocol definitions under LGPL-2.1-or-later | Linux | wayland-protocols-plasma 0.3.12 bundles 30 protocol definitions: 17 marked `LGPL-2.1-or-later`, 10 `MIT-CMU`, 1 `BSD-3-Clause`, 1 `MIT` and 1 with no licence statement. wayland-protocols-misc 0.3.12 bundles one `LGPL-2.1-or-later` definition (`server-decoration.xml`). Rust bindings are generated from them at build time. Chains: eframe → winit (`wayland`) → wayland-protocols-plasma; eframe → egui-winit → smithay-clipboard → smithay-client-toolkit 0.20 → wayland-protocols-misc. Turning off eframe's `wayland` feature does not remove them, because accesskit_winit's default features enable winit's `wayland` feature. AGENTS.md 2.5 prohibits linking LGPL source. | BLOCKED: maintainer or legal decision |
+| Wayland protocol definitions under other permission notices | Linux | Bindings are also generated from definitions with `MIT-CMU` notices (10, plasma) and HPND-style notices (6 in wayland-protocols-wlr 0.3.12, 5 in wayland-protocols 0.32.13). Neither identifier is on the Craft licence list. The MIT notices of the protocol definitions are also not yet retained here. | BLOCKED with the item above |
+| Khronos "Materials" notice in `egl.xml` | Windows, Linux | The notice text is retained. Whether it matches an SPDX identifier exactly (it resembles `MIT-Khronos-old`) is UNVERIFIED. No such identifier is on the Craft licence list, which AGENTS.md section 3 does not allow this repository to widen. | Decision required |
+| Apple SDK derivation | macOS | The licence document shared by objc2 0.6.5, objc2-encode, objc2-foundation 0.3.2, objc2-app-kit 0.3.2, objc2-core-foundation, objc2-core-graphics, block2 0.6.2 and dispatch2 states that "the crates are (usually automatically) derived from Apple SDKs" and that it is "unclear whether distributing derived works such as these crates are allowed". The 0.2.x crates from the same project (objc2 0.5.3, objc2-foundation 0.2.2, objc2-app-kit 0.2.2, block2 0.5.1) make no such statement but should be covered by the same review. | Legal review required |
+| dispatch 0.2.0 has no licence text | macOS | Declared `MIT`. Neither the published archive nor the upstream revision it records contains a licence file. Reached via accesskit_macos → objc2-foundation 0.2.2. | UNVERIFIED: text to be obtained from the author, or the dependency replaced upstream |
+| Whitespace-normalised texts | All | 13 texts had trailing whitespace or blank lines removed so that they pass `git diff --check`. Wording is unchanged. | Maintainer acceptance required |

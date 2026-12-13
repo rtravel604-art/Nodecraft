@@ -7,11 +7,11 @@ Design documents: [UI design](../../docs/ui-design.md), [workspace and docking](
 ## What it demonstrates
 
 - Default Drawing workspace: menu bar, main toolbar (New, Open, Save, Undo, Redo, workspace selector), tool strip, canvas, tool properties, layers, timeline and status bar.
-- Docking for everything below the menu bar, including the main toolbar and tool strip: drag tabs to split, stack or float; resize with splitters; open and close panels from Window ▸ Panels; save a custom workspace; reset a workspace. Five built-in workspaces.
+- Docking for everything below the menu bar, including the main toolbar and tool strip: drag tabs to split, stack or float; resize with splitters; open and close panels from Window ▸ Panels; move a panel to an edge or a floating window from the keyboard with Window ▸ Move panel; save a custom workspace (built-in names are reserved); reset a workspace. Five built-in workspaces. Panels that a workspace requires have no close button.
 - Five tools (Select, Pencil, Eraser, Paint, Point Edit) with original code-drawn icons, tooltips, shortcuts (V, P, E, K, A) and visible active state. Tool properties follow the active tool and keep each tool's settings.
-- Canvas zoom, pan, rotation, camera frame and current frame. Pencil and Eraser act on the prototype scene; the other tools say they are not available yet.
+- Canvas zoom, pan, rotation, camera frame and current frame. Pencil and Eraser act on the prototype scene and leave locked or hidden layers untouched; the other tools say they are not available yet.
 - Layers and timeline share layer order, active row, row height and a scroll offset. Create, duplicate, rename (F2 or double-click), reorder, hide, lock and delete layers; every change is undoable.
-- Playback (Space), frame stepping (`,` and `.`), frame rate, timeline zoom and cell selection. Focus the grid to move with the arrows and extend a selection with Shift and the horizontal arrows. Playback never changes the scene.
+- Playback (Space when no control, the canvas or the timeline grid has focus; on a focused button Space activates the button; dragging with Space held pans the canvas without toggling playback), frame stepping (`,` and `.`), frame rate, timeline zoom and cell selection. Focus the grid to move with the arrows and extend a selection with Shift and the horizontal arrows. Playback never changes the scene.
 - Dark and light themes from tested design tokens, a visible focus ring, and accessible names, roles and states.
 
 New, Open and Save are visibly disabled: there is no document model yet (roadmap R-005 to R-007).
@@ -26,7 +26,7 @@ New, Open and Save are visibly disabled: there is no document model yet (roadmap
 
 ## Build and run
 
-Requires Rust 1.95 or newer and a user-installed sans serif font. The shell looks for common open fonts, then tries the system's Segoe UI on Windows or Arial on macOS. Set `NODECRAFT_UI_FONT` to select a readable `.ttf` file. No fonts are bundled. Linux X11 sessions also need `libxkbcommon-x11`.
+Requires Rust 1.95 or newer and a user-installed sans serif font. The shell looks for common open fonts, then tries the system's Segoe UI on Windows or Arial on macOS. Set `NODECRAFT_UI_FONT` to select a TrueType or OpenType file. The shell checks the font's structure before use and exits with a message, not a crash, when no usable font is found or the selected file cannot be read or is not a usable font. No fonts are bundled. Linux X11 sessions also need `libxkbcommon-x11`.
 
 ```sh
 cd prototypes/ui-shell
@@ -42,16 +42,20 @@ cargo check --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo build --workspace --release --locked
-cargo deny --config ../../deny.toml --locked check
+cargo deny --config ../../deny.toml --target x86_64-pc-windows-msvc check
 ```
+
+Repeat the last command with `--target x86_64-unknown-linux-gnu` and `--target aarch64-apple-darwin`. A passing `cargo deny` result does not establish licence compliance; see [NOTICE](../../NOTICE) and [DEPENDENCIES.md](DEPENDENCIES.md).
 
 ## Known limitations
 
 - Floating panels are windows inside the main window. Separate OS windows on other monitors (eframe viewports) are planned.
 - Custom workspaces are kept for the session only; they go through the same text format and recovery as a saved file would, but are not written to disk yet.
 - Floating groups are not included when a custom workspace is saved.
-- Tooltips appear on hover, not yet on keyboard focus. Keyboard equivalents for moving or floating dock tabs are pending.
+- Tooltips of icon buttons also appear when the button receives keyboard focus. Dragging a tab to stack it with another panel has no keyboard equivalent yet; Window ▸ Move panel covers edges and floating windows.
+- The docking library's own tab and window controls (for example close and collapse) use its built-in English labels and are not yet routed through the message catalogue.
 - Automated AccessKit tests cover tools, layer rows, the canvas and the timeline grid's layer, frame and range text. Native screen reader and end-to-end keyboard operation still require verification.
-- Different Layers and Timeline viewport heights may clamp the shared scroll offset differently. Large layer counts and repeated workspace switching need native verification.
+- Large layer counts and repeated workspace switching need native verification.
+- Built and run on Linux x86_64 (X11) only. Windows and macOS builds have not been run. Distributing a binary is blocked by the unresolved licence items in [NOTICE](../../NOTICE), which affect each platform.
 - Pen pressure settings are shown in the prototype. Tablet input is outside this implementation.
 - The prototype uses a standalone demonstration model. Production engine integration and Select, Paint and Point Edit canvas operations are outside this implementation.

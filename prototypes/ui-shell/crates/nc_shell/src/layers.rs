@@ -177,9 +177,8 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                 );
             }
         });
-    let y = out.state.clamped_offset().y;
-    if (y - ctx.rows.scroll_y).abs() > 0.5 {
-        ctx.rows.scroll_y = y;
+    let max_offset = out.content_size.y - out.inner_rect.height();
+    if ctx.rows.sync_panel_scroll(out.state.clamped_offset().y, max_offset) {
         ui.ctx().request_repaint();
     }
 }
