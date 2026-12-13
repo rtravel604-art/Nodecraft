@@ -54,6 +54,7 @@ Repeat the last command with `--target x86_64-unknown-linux-gnu` and `--target a
 - Floating groups are not included when a custom workspace is saved.
 - Tooltips of icon buttons also appear when the button receives keyboard focus. Dragging a tab to stack it with another panel has no keyboard equivalent yet; Window ▸ Move panel covers edges and floating windows.
 - The docking library's own tab and window controls (for example close and collapse) use its built-in English labels and are not yet routed through the message catalogue.
+- Some library-drawn controls have no accessible name: the dock's resize splitters and tab-bar drag area (egui_dock) and scroll bars (egui). Naming them requires changes in those libraries. Every control the shell draws itself is named, and a test checks this.
 - Automated AccessKit tests cover tools, layer rows, the canvas and the timeline grid's layer, frame and range text. Native screen reader and end-to-end keyboard operation still require verification.
 - Large layer counts and repeated workspace switching need native verification.
 - Built and run on Linux x86_64 (X11) only. Windows and macOS builds have not been run. Distributing a binary is blocked by the unresolved licence items in [NOTICE](../../NOTICE), which affect each platform.

@@ -125,6 +125,8 @@ pub fn main_toolbar(ui: &mut Ui, ctx: &mut PanelCtx<'_>) {
                 for (slot, name) in &ctx.workspace_list {
                     if ui.selectable_label(*slot == ctx.current_workspace, name.as_str()).clicked() {
                         ctx.intents.push(Intent::SwitchWorkspace(slot.clone()));
+                        // egui closes the list on pointer clicks only.
+                        ui.close();
                     }
                 }
             })

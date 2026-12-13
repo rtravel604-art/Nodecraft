@@ -9,10 +9,10 @@ use nc_ui_model::tools::{
 use crate::app::PanelCtx;
 use crate::style::c;
 
-fn colour_edit(ui: &mut egui::Ui, value: &mut Rgba) {
+fn colour_edit(ui: &mut egui::Ui, value: &mut Rgba, label: egui::Id) {
     let [r, g, b, a] = value.0;
     let mut col = Color32::from_rgba_unmultiplied(r, g, b, a);
-    if ui.color_edit_button_srgba(&mut col).changed() {
+    if ui.color_edit_button_srgba(&mut col).labelled_by(label).changed() {
         value.0 = col.to_srgba_unmultiplied();
     }
     ui.label(RichText::new(format!("#{r:02X}{g:02X}{b:02X}")).monospace());
@@ -24,6 +24,30 @@ fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, options: &[(
             ui.selectable_value(value, *v, *label);
         }
     });
+}
+
+/// An empty first-column cell. Unlike an empty label it adds nothing to the
+/// accessibility tree.
+fn empty_cell(ui: &mut egui::Ui) {
+    let _ = ui.allocate_space(egui::Vec2::ZERO);
+}
+
+/// Shows a drop-down list named by the row's visible label. Choosing an option
+/// closes the list; egui closes it on pointer clicks only, so keyboard and
+/// assistive-technology choices would otherwise leave it open.
+fn choice<T: PartialEq + Copy>(ui: &mut egui::Ui, salt: &str, label: egui::Id, value: &mut T, options: &[(T, &str)]) {
+    let selected = options.iter().find(|(v, _)| *v == *value).map_or("", |(_, text)| *text);
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(selected)
+        .show_ui(ui, |ui| {
+            for (v, text) in options {
+                if ui.selectable_value(value, *v, *text).clicked() {
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .labelled_by(label);
 }
 
 pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
@@ -60,18 +84,19 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                     });
                     ui.add_enabled_ui(false, |ui| {
                         ui.horizontal(|ui| {
-                            ui.add(egui::DragValue::new(&mut s.select.position[0]).prefix("X ").suffix(" px"));
-                            ui.add(egui::DragValue::new(&mut s.select.position[1]).prefix("Y ").suffix(" px"));
+                            ui.add(egui::DragValue::new(&mut s.select.position[0]).prefix("X ").suffix(" px"))
+                                .accessible_name(format!("{} X", t(Msg::Position)));
+                            ui.add(egui::DragValue::new(&mut s.select.position[1]).prefix("Y ").suffix(" px"))
+                                .accessible_name(format!("{} Y", t(Msg::Position)));
                         })
                         .response
                         .on_disabled_hover_text(t(Msg::NothingSelected));
                     });
                     ui.end_row();
+                    let rotation = ui.add_enabled_ui(false, |ui| ui.label(t(Msg::Rotation)).id).inner;
                     ui.add_enabled_ui(false, |ui| {
-                        ui.label(t(Msg::Rotation));
-                    });
-                    ui.add_enabled_ui(false, |ui| {
-                        ui.add(egui::DragValue::new(&mut s.select.rotation_deg).range(-360.0..=360.0).suffix("°"));
+                        ui.add(egui::DragValue::new(&mut s.select.rotation_deg).range(-360.0..=360.0).suffix("°"))
+                            .labelled_by(rotation);
                     });
                     ui.end_row();
                     ui.add_enabled_ui(false, |ui| {
@@ -79,87 +104,98 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                     });
                     ui.add_enabled_ui(false, |ui| {
                         ui.horizontal(|ui| {
-                            ui.add(egui::DragValue::new(&mut s.select.scale_pct[0]).range(1.0..=10_000.0).suffix(" %"));
-                            ui.add(egui::DragValue::new(&mut s.select.scale_pct[1]).range(1.0..=10_000.0).suffix(" %"));
+                            ui.add(
+                                egui::DragValue::new(&mut s.select.scale_pct[0])
+                                    .range(1.0..=10_000.0)
+                                    .prefix("X ")
+                                    .suffix(" %"),
+                            )
+                            .accessible_name(format!("{} X", t(Msg::Scale)));
+                            ui.add(
+                                egui::DragValue::new(&mut s.select.scale_pct[1])
+                                    .range(1.0..=10_000.0)
+                                    .prefix("Y ")
+                                    .suffix(" %"),
+                            )
+                            .accessible_name(format!("{} Y", t(Msg::Scale)));
                             ui.checkbox(&mut s.select.lock_ratio, t(Msg::LockRatio));
                         });
                     });
                     ui.end_row();
-                    ui.label("");
+                    empty_cell(ui);
                     ui.label(RichText::new(t(Msg::NothingSelected)).italics().color(c(theme.colors.text_muted)));
                     ui.end_row();
                 }
                 ToolId::Pencil => {
-                    ui.label(t(Msg::StrokeSize));
-                    ui.add(egui::Slider::new(&mut s.pencil.size, 0.5..=200.0).logarithmic(true).suffix(" px"));
+                    let l = ui.label(t(Msg::StrokeSize)).id;
+                    ui.add(egui::Slider::new(&mut s.pencil.size, 0.5..=200.0).logarithmic(true).suffix(" px"))
+                        .labelled_by(l);
                     ui.end_row();
-                    ui.label(t(Msg::Colour));
-                    ui.horizontal(|ui| colour_edit(ui, &mut s.pencil.colour));
+                    let l = ui.label(t(Msg::Colour)).id;
+                    ui.horizontal(|ui| colour_edit(ui, &mut s.pencil.colour, l));
                     ui.end_row();
-                    ui.label(t(Msg::Opacity));
-                    ui.add(egui::Slider::new(&mut s.pencil.opacity_pct, 0.0..=100.0).suffix(" %"));
+                    let l = ui.label(t(Msg::Opacity)).id;
+                    ui.add(egui::Slider::new(&mut s.pencil.opacity_pct, 0.0..=100.0).suffix(" %"))
+                        .labelled_by(l);
                     ui.end_row();
-                    ui.label(t(Msg::Smoothing));
-                    ui.add(egui::Slider::new(&mut s.pencil.smoothing, 0.0..=100.0));
+                    let l = ui.label(t(Msg::Smoothing)).id;
+                    ui.add(egui::Slider::new(&mut s.pencil.smoothing, 0.0..=100.0)).labelled_by(l);
                     ui.end_row();
-                    ui.label("");
+                    empty_cell(ui);
                     ui.checkbox(&mut s.pencil.pressure, t(Msg::PenPressure));
                     ui.end_row();
                 }
                 ToolId::Eraser => {
-                    ui.label(t(Msg::Size));
-                    ui.add(egui::Slider::new(&mut s.eraser.size, 1.0..=400.0).logarithmic(true).suffix(" px"));
+                    let l = ui.label(t(Msg::Size)).id;
+                    ui.add(egui::Slider::new(&mut s.eraser.size, 1.0..=400.0).logarithmic(true).suffix(" px"))
+                        .labelled_by(l);
                     ui.end_row();
-                    ui.label(t(Msg::EraseMode));
-                    egui::ComboBox::from_id_salt("erase_mode")
-                        .selected_text(match s.eraser.mode {
-                            EraseMode::WholeStroke => t(Msg::EraseWholeStroke),
-                            EraseMode::Partial => t(Msg::ErasePartial),
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut s.eraser.mode, EraseMode::WholeStroke, t(Msg::EraseWholeStroke));
-                            ui.selectable_value(&mut s.eraser.mode, EraseMode::Partial, t(Msg::ErasePartial));
-                        });
+                    let l = ui.label(t(Msg::EraseMode)).id;
+                    choice(
+                        ui,
+                        "erase_mode",
+                        l,
+                        &mut s.eraser.mode,
+                        &[
+                            (EraseMode::WholeStroke, t(Msg::EraseWholeStroke)),
+                            (EraseMode::Partial, t(Msg::ErasePartial)),
+                        ],
+                    );
                     ui.end_row();
-                    ui.label("");
+                    empty_cell(ui);
                     ui.checkbox(&mut s.eraser.pressure, t(Msg::PenPressure));
                     ui.end_row();
                 }
                 ToolId::Paint => {
-                    ui.label(t(Msg::FillColour));
-                    ui.horizontal(|ui| colour_edit(ui, &mut s.paint.colour));
+                    let l = ui.label(t(Msg::FillColour)).id;
+                    ui.horizontal(|ui| colour_edit(ui, &mut s.paint.colour, l));
                     ui.end_row();
-                    ui.label(t(Msg::FillMode));
-                    egui::ComboBox::from_id_salt("fill_mode")
-                        .selected_text(match s.paint.mode {
-                            FillMode::Empty => t(Msg::FillEmpty),
-                            FillMode::Recolour => t(Msg::FillRecolour),
-                            FillMode::Both => t(Msg::FillBoth),
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut s.paint.mode, FillMode::Empty, t(Msg::FillEmpty));
-                            ui.selectable_value(&mut s.paint.mode, FillMode::Recolour, t(Msg::FillRecolour));
-                            ui.selectable_value(&mut s.paint.mode, FillMode::Both, t(Msg::FillBoth));
-                        });
+                    let l = ui.label(t(Msg::FillMode)).id;
+                    choice(
+                        ui,
+                        "fill_mode",
+                        l,
+                        &mut s.paint.mode,
+                        &[
+                            (FillMode::Empty, t(Msg::FillEmpty)),
+                            (FillMode::Recolour, t(Msg::FillRecolour)),
+                            (FillMode::Both, t(Msg::FillBoth)),
+                        ],
+                    );
                     ui.end_row();
-                    ui.label(t(Msg::GapTolerance));
-                    egui::ComboBox::from_id_salt("gap_tolerance")
-                        .selected_text(match s.paint.gap {
-                            GapTolerance::None => t(Msg::GapNone),
-                            GapTolerance::Small => t(Msg::GapSmall),
-                            GapTolerance::Medium => t(Msg::GapMedium),
-                            GapTolerance::Large => t(Msg::GapLarge),
-                        })
-                        .show_ui(ui, |ui| {
-                            for (v, m) in [
-                                (GapTolerance::None, Msg::GapNone),
-                                (GapTolerance::Small, Msg::GapSmall),
-                                (GapTolerance::Medium, Msg::GapMedium),
-                                (GapTolerance::Large, Msg::GapLarge),
-                            ] {
-                                ui.selectable_value(&mut s.paint.gap, v, t(m));
-                            }
-                        });
+                    let l = ui.label(t(Msg::GapTolerance)).id;
+                    choice(
+                        ui,
+                        "gap_tolerance",
+                        l,
+                        &mut s.paint.gap,
+                        &[
+                            (GapTolerance::None, t(Msg::GapNone)),
+                            (GapTolerance::Small, t(Msg::GapSmall)),
+                            (GapTolerance::Medium, t(Msg::GapMedium)),
+                            (GapTolerance::Large, t(Msg::GapLarge)),
+                        ],
+                    );
                     ui.end_row();
                 }
                 ToolId::ContourEdit => {

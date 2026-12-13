@@ -416,6 +416,18 @@ impl ShellApp {
         });
     }
 
+    /// Shows a menu command and reports whether it was chosen. A chosen command
+    /// closes the whole menu: egui closes menus on pointer clicks only, so a
+    /// command chosen with the keyboard or an assistive technology would
+    /// otherwise leave the menu open.
+    fn command(ui: &mut Ui, enabled: bool, button: egui::Button<'_>) -> bool {
+        let chosen = ui.add_enabled(enabled, button).clicked();
+        if chosen {
+            ui.close();
+        }
+        chosen
+    }
+
     fn menu_bar(&mut self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         let lang = self.lang;
         let t = |m: Msg| m.text(lang);
@@ -427,24 +439,22 @@ impl ShellApp {
                 }
             });
             ui.menu_button(t(Msg::MenuEdit), |ui| {
-                if ui
-                    .add_enabled(self.scene.can_undo(), egui::Button::new(t(Msg::Undo)).shortcut_text("Ctrl+Z"))
-                    .clicked()
-                {
+                if Self::command(ui, self.scene.can_undo(), egui::Button::new(t(Msg::Undo)).shortcut_text("Ctrl+Z")) {
                     intents.push(Intent::Undo);
                 }
-                if ui
-                    .add_enabled(self.scene.can_redo(), egui::Button::new(t(Msg::Redo)).shortcut_text("Ctrl+Shift+Z"))
-                    .clicked()
-                {
+                if Self::command(
+                    ui,
+                    self.scene.can_redo(),
+                    egui::Button::new(t(Msg::Redo)).shortcut_text("Ctrl+Shift+Z"),
+                ) {
                     intents.push(Intent::Redo);
                 }
             });
             ui.menu_button(t(Msg::MenuView), |ui| {
-                if ui.button(t(Msg::ResetView)).clicked() {
+                if Self::command(ui, true, egui::Button::new(t(Msg::ResetView))) {
                     self.canvas.reset();
                 }
-                if ui.button(t(Msg::FitCamera)).clicked() {
+                if Self::command(ui, true, egui::Button::new(t(Msg::FitCamera))) {
                     self.canvas.request_fit();
                 }
                 ui.separator();
@@ -452,36 +462,30 @@ impl ShellApp {
                     ThemeKind::Dark => t(Msg::ThemeLight),
                     ThemeKind::Light => t(Msg::ThemeDark),
                 };
-                if ui.button(format!("{}: {label}", t(Msg::Theme))).clicked() {
+                if Self::command(ui, true, egui::Button::new(format!("{}: {label}", t(Msg::Theme)))) {
                     self.theme = Theme::new(self.theme.kind.toggled());
                 }
             });
             ui.menu_button(t(Msg::MenuLayer), |ui| {
-                if ui
-                    .add(egui::Button::new(t(Msg::NewVectorLayer)).shortcut_text("Ctrl+Shift+N"))
-                    .clicked()
-                {
+                if Self::command(ui, true, egui::Button::new(t(Msg::NewVectorLayer)).shortcut_text("Ctrl+Shift+N")) {
                     intents.push(Intent::NewLayer);
                 }
-                if ui.button(t(Msg::DuplicateLayer)).clicked() {
+                if Self::command(ui, true, egui::Button::new(t(Msg::DuplicateLayer))) {
                     intents.push(Intent::DuplicateActive);
                 }
-                if ui.add(egui::Button::new(t(Msg::RenameLayer)).shortcut_text("F2")).clicked()
+                if Self::command(ui, true, egui::Button::new(t(Msg::RenameLayer)).shortcut_text("F2"))
                     && let Some(id) = self.rows.active
                 {
                     intents.push(Intent::StartRename(id));
                 }
-                if ui.button(t(Msg::MoveLayerUp)).clicked() {
+                if Self::command(ui, true, egui::Button::new(t(Msg::MoveLayerUp))) {
                     intents.push(Intent::MoveActive(-1));
                 }
-                if ui.button(t(Msg::MoveLayerDown)).clicked() {
+                if Self::command(ui, true, egui::Button::new(t(Msg::MoveLayerDown))) {
                     intents.push(Intent::MoveActive(1));
                 }
                 ui.separator();
-                if ui
-                    .add_enabled(self.scene.layers().len() > 1, egui::Button::new(t(Msg::DeleteLayer)))
-                    .clicked()
-                {
+                if Self::command(ui, self.scene.layers().len() > 1, egui::Button::new(t(Msg::DeleteLayer))) {
                     intents.push(Intent::DeleteActive);
                 }
             });
@@ -489,10 +493,10 @@ impl ShellApp {
                 ui.label(RichText::new(t(Msg::Workspace)).small());
                 self.workspace_choices(ui);
                 ui.separator();
-                if ui.button(t(Msg::SaveWorkspaceAs)).clicked() {
+                if Self::command(ui, true, egui::Button::new(t(Msg::SaveWorkspaceAs))) {
                     self.save_dialog = Some(String::new());
                 }
-                if ui.button(t(Msg::ResetWorkspace)).clicked() && self.workspaces.reset_current() {
+                if Self::command(ui, true, egui::Button::new(t(Msg::ResetWorkspace))) && self.workspaces.reset_current() {
                     self.status = Msg::StatusLayoutRepaired;
                 }
                 ui.separator();
@@ -501,6 +505,7 @@ impl ShellApp {
                         let mut open = self.workspaces.is_open(p);
                         if ui.checkbox(&mut open, p.title().text(lang)).changed() {
                             self.workspaces.toggle_panel(p);
+                            ui.close();
                         }
                     }
                 });
@@ -512,7 +517,7 @@ impl ShellApp {
                         }
                         ui.menu_button(p.title().text(lang), |ui| {
                             for edge in DockEdge::ALL {
-                                if ui.button(t(edge.label())).clicked() {
+                                if Self::command(ui, true, egui::Button::new(t(edge.label()))) {
                                     intents.push(Intent::MovePanel(p, edge));
                                 }
                             }
@@ -521,7 +526,7 @@ impl ShellApp {
                 });
             });
             ui.menu_button(t(Msg::MenuHelp), |ui| {
-                if ui.button(t(Msg::About)).clicked() {
+                if Self::command(ui, true, egui::Button::new(t(Msg::About))) {
                     self.about_open = true;
                 }
             });
@@ -548,6 +553,7 @@ impl ShellApp {
             let on = self.workspaces.current == Slot::Builtin(kind);
             if ui.selectable_label(on, kind.title().text(self.lang)).clicked() {
                 self.workspaces.current = Slot::Builtin(kind);
+                ui.close();
             }
         }
         let mut chosen = None;
@@ -555,6 +561,7 @@ impl ShellApp {
             let on = self.workspaces.current == Slot::Custom(i);
             if ui.selectable_label(on, custom.name.as_str()).clicked() {
                 chosen = Some(i);
+                ui.close();
             }
         }
         if let Some(i) = chosen {
@@ -1040,11 +1047,22 @@ mod tests {
 
     fn focused_label(full: &egui::FullOutput) -> Option<String> {
         let update = full.platform_output.accesskit_update.as_ref()?;
-        update
-            .nodes
+        let (_, node) = update.nodes.iter().find(|(id, _)| *id == update.focus)?;
+        Some(accessible_name(update, node)).filter(|name| !name.is_empty())
+    }
+
+    /// The name an assistive technology announces for a node: its own label,
+    /// otherwise the text of the nodes it is labelled by.
+    fn accessible_name(update: &egui::accesskit::TreeUpdate, node: &egui::accesskit::Node) -> String {
+        if let Some(label) = node.label().filter(|l| !l.trim().is_empty()) {
+            return label.to_owned();
+        }
+        node.labelled_by()
             .iter()
-            .find(|(id, _)| *id == update.focus)
-            .and_then(|(_, n)| n.label().map(str::to_owned))
+            .filter_map(|id| update.nodes.iter().find(|(n, _)| n == id))
+            .map(|(_, n)| n.label().or(n.value()).unwrap_or_default().trim().to_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     /// Presses Tab until the widget named `label` has keyboard focus and
@@ -1194,6 +1212,79 @@ mod tests {
         i.events.push(key(k, false));
         let _ = frame(ctx, app, i);
         let _ = frame(ctx, app, input());
+    }
+
+    #[test]
+    fn every_control_has_an_accessible_name() {
+        let ctx = ctx_with_fonts();
+        ctx.enable_accesskit();
+        let mut app = ShellApp::new(&ctx, options());
+        for d in TOOLS {
+            app.tools.active = d.id;
+            let _ = frame(&ctx, &mut app, input());
+            let full = frame(&ctx, &mut app, input());
+            let Some(update) = full.platform_output.accesskit_update.as_ref() else {
+                panic!("no accessibility tree");
+            };
+            let unnamed: Vec<String> = update
+                .nodes
+                .iter()
+                // Splitters and scroll bars come from egui and egui_dock, and the
+                // dock's tab-bar drag area is an unannotated `Unknown` node; none
+                // of them can be named from this crate (README, known limitations).
+                .filter(|(_, n)| {
+                    !matches!(
+                        n.role(),
+                        egui::Role::Label | egui::Role::Splitter | egui::Role::ScrollBar | egui::Role::Unknown
+                    )
+                })
+                .filter(|(_, n)| n.supports_action(egui::accesskit::Action::Focus) || n.is_disabled())
+                .filter(|(_, n)| accessible_name(update, n).is_empty())
+                .map(|(_, n)| format!("{:?} {:?}", n.role(), n.value()))
+                .collect();
+            assert!(unnamed.is_empty(), "{:?}: controls without a name: {unnamed:?}", d.id);
+        }
+    }
+
+    #[test]
+    fn menu_commands_chosen_from_the_keyboard_close_the_menu() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let shown = |full: &egui::FullOutput, label: &str| frame_nodes(full).iter().any(|(_, n)| n == label);
+        let fit = Msg::FitCamera.text(Lang::En);
+        let _ = tab_to(&mut app, &ctx, Msg::MenuView.text(Lang::En));
+        press(&ctx, &mut app, Key::Enter);
+        assert!(shown(&tab_to(&mut app, &ctx, fit), fit));
+        press(&ctx, &mut app, Key::Enter);
+        let full = frame(&ctx, &mut app, input());
+        assert!(!shown(&full, fit), "choosing a command must close its menu");
+
+        // Three menus deep: the whole cascade closes.
+        for label in [Msg::MenuWindow, Msg::MovePanel, Msg::PanelLayers, Msg::DockRight] {
+            let _ = tab_to(&mut app, &ctx, label.text(Lang::En));
+            press(&ctx, &mut app, Key::Enter);
+        }
+        assert_eq!(app.status, Msg::StatusPanelMoved);
+        let full = frame(&ctx, &mut app, input());
+        for label in [Msg::MovePanel, Msg::DockRight] {
+            assert!(!shown(&full, label.text(Lang::En)), "{label:?} is still shown");
+        }
+    }
+
+    #[test]
+    fn a_list_choice_made_from_the_keyboard_closes_the_list() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.active = ToolId::Eraser;
+        // The list is reached by the name of its visible label.
+        let _ = tab_to(&mut app, &ctx, Msg::EraseMode.text(Lang::En));
+        press(&ctx, &mut app, Key::Enter);
+        let _ = tab_to(&mut app, &ctx, Msg::ErasePartial.text(Lang::En));
+        press(&ctx, &mut app, Key::Enter);
+        assert_eq!(app.tools.settings.eraser.mode, nc_ui_model::tools::EraseMode::Partial);
+        let full = frame(&ctx, &mut app, input());
+        let open_lists = frame_nodes(&full).iter().filter(|(role, _)| *role == egui::Role::ListBox).count();
+        assert_eq!(open_lists, 0, "choosing an option must close the list");
     }
 
     #[test]
