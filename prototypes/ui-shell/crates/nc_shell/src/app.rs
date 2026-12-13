@@ -30,6 +30,8 @@ pub enum Intent {
     SwitchWorkspace(Slot),
     ToggleTheme,
     MovePanel(PanelId, DockEdge),
+    /// Put the first panel into the group holding the second.
+    StackPanel(PanelId, PanelId),
 }
 
 /// Command-line options (used for demos and screenshots).
@@ -224,6 +226,7 @@ impl ShellApp {
             space_surfaces: Vec::new(),
         };
         app.apply_theme(ctx);
+        ctx.add_plugin(crate::a11y::ToolkitNames);
         app
     }
 
@@ -331,6 +334,13 @@ impl ShellApp {
             Intent::MovePanel(panel, edge) => {
                 self.status = if self.workspaces.move_panel(panel, edge) {
                     Msg::StatusPanelMoved
+                } else {
+                    Msg::StatusPanelNotMoved
+                };
+            }
+            Intent::StackPanel(panel, onto) => {
+                self.status = if self.workspaces.stack_panel(panel, onto) {
+                    Msg::StatusPanelStacked
                 } else {
                     Msg::StatusPanelNotMoved
                 };
@@ -509,18 +519,25 @@ impl ShellApp {
                         }
                     }
                 });
-                // Keyboard alternative to dragging tabs between dock positions.
+                // Keyboard alternative to dragging tabs between dock positions
+                // and onto other groups' tab strips.
+                let open: Vec<PanelId> = PanelId::ALL.into_iter().filter(|p| self.workspaces.is_open(*p)).collect();
                 ui.menu_button(t(Msg::MovePanel), |ui| {
-                    for p in PanelId::ALL {
-                        if !self.workspaces.is_open(p) {
-                            continue;
-                        }
+                    for &p in &open {
                         ui.menu_button(p.title().text(lang), |ui| {
                             for edge in DockEdge::ALL {
                                 if Self::command(ui, true, egui::Button::new(t(edge.label()))) {
                                     intents.push(Intent::MovePanel(p, edge));
                                 }
                             }
+                            ui.separator();
+                            ui.menu_button(t(Msg::StackPanel), |ui| {
+                                for &onto in open.iter().filter(|o| **o != p) {
+                                    if Self::command(ui, true, egui::Button::new(onto.title().text(lang))) {
+                                        intents.push(Intent::StackPanel(p, onto));
+                                    }
+                                }
+                            });
                         });
                     }
                 });
@@ -685,6 +702,10 @@ impl ShellApp {
         dock_style.separator.extra_interact_width = 4.0;
         dock_style.overlay.selection_color = c(col.accent).gamma_multiply(0.35);
 
+        // How far a divider's interactive area reaches either side of its line.
+        let divider_reach = (dock_style.separator.width + dock_style.separator.extra_interact_width) / 2.0;
+        let lang = self.lang;
+
         let workspace_list = self.workspace_list();
         let current_workspace = self.workspaces.current.clone();
         let required = self.workspaces.current_kind().required();
@@ -708,12 +729,14 @@ impl ShellApp {
         };
         egui::CentralPanel::no_frame().show(ui, |ui| {
             if let Some(dock) = self.workspaces.current_mut() {
+                crate::dock::localize(dock, lang);
                 DockArea::new(dock)
                     .id(egui::Id::unique("nc_dock"))
                     .style(dock_style)
                     .show_leaf_close_all_buttons(false)
                     .show_leaf_collapse_buttons(true)
                     .show_inside(ui, &mut viewer);
+                crate::a11y::DockRegions::measure(dock, lang, divider_reach).store(ui.ctx());
             }
         });
         self.rows.end_frame();
@@ -1127,7 +1150,7 @@ mod tests {
             let mut app = ShellApp::new(&ctx, o);
             let close = a11y_nodes(&mut app, &ctx)
                 .iter()
-                .filter(|(r, l, _)| *r == egui::Role::Button && l == "Close tab")
+                .filter(|(r, l, _)| *r == egui::Role::Button && l == Msg::DockTabClose.text(Lang::En))
                 .count();
             let tabs = kind.template().panels().len();
             assert_eq!(close, tabs - kind.required().len(), "{kind:?}");
@@ -1226,21 +1249,26 @@ mod tests {
             let Some(update) = full.platform_output.accesskit_update.as_ref() else {
                 panic!("no accessibility tree");
             };
+            // Library-drawn dividers, scroll bars and drag areas count as controls
+            // too, whether or not they take keyboard focus.
             let unnamed: Vec<String> = update
                 .nodes
                 .iter()
-                // Splitters and scroll bars come from egui and egui_dock, and the
-                // dock's tab-bar drag area is an unannotated `Unknown` node; none
-                // of them can be named from this crate (README, known limitations).
+                .filter(|(_, n)| n.role() != egui::Role::Label && !n.is_hidden())
                 .filter(|(_, n)| {
-                    !matches!(
+                    n.supports_action(egui::accesskit::Action::Focus)
+                        || n.is_disabled()
+                        || matches!(n.role(), egui::Role::Splitter | egui::Role::ScrollBar)
+                })
+                .filter(|(_, n)| accessible_name(update, n).is_empty())
+                .map(|(_, n)| {
+                    format!(
+                        "{:?} {:?} {:?}",
                         n.role(),
-                        egui::Role::Label | egui::Role::Splitter | egui::Role::ScrollBar | egui::Role::Unknown
+                        n.value(),
+                        n.bounds().map(|b| [b.x0 as i32, b.y0 as i32, b.x1 as i32, b.y1 as i32])
                     )
                 })
-                .filter(|(_, n)| n.supports_action(egui::accesskit::Action::Focus) || n.is_disabled())
-                .filter(|(_, n)| accessible_name(update, n).is_empty())
-                .map(|(_, n)| format!("{:?} {:?}", n.role(), n.value()))
                 .collect();
             assert!(unnamed.is_empty(), "{:?}: controls without a name: {unnamed:?}", d.id);
         }
@@ -1306,6 +1334,87 @@ mod tests {
                 assert_eq!(second.panels(), vec![PanelId::Layers]);
             }
             other => panic!("Layers should be at the right edge: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn panels_can_be_grouped_with_the_keyboard_alone() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        for label in [
+            Msg::MenuWindow.text(Lang::En),
+            Msg::MovePanel.text(Lang::En),
+            Msg::PanelLayers.text(Lang::En),
+            Msg::StackPanel.text(Lang::En),
+            Msg::PanelTimeline.text(Lang::En),
+        ] {
+            let _ = tab_to(&mut app, &ctx, label);
+            press(&ctx, &mut app, Key::Enter);
+        }
+        assert_eq!(app.status, Msg::StatusPanelStacked);
+        let d = app.workspaces.current_mut().expect("workspace");
+        let layers = d.find_tab(&PanelId::Layers).map(|p| p.node_path());
+        assert!(layers.is_some());
+        assert_eq!(layers, d.find_tab(&PanelId::Timeline).map(|p| p.node_path()));
+    }
+
+    #[test]
+    fn toolkit_controls_use_catalogue_wording() {
+        let ctx = ctx_with_fonts();
+        ctx.enable_accesskit();
+        let mut app = ShellApp::new(&ctx, options());
+        // Pencil properties include a colour button; a floating window adds
+        // resize handles and window buttons.
+        app.tools.activate(ToolId::Pencil);
+        app.handle(Intent::MovePanel(PanelId::Layers, DockEdge::Floating));
+        let english = crate::a11y::toolkit_english();
+        let mut names = Vec::new();
+        for _ in 0..3 {
+            let full = frame(&ctx, &mut app, input());
+            if let Some(update) = &full.platform_output.accesskit_update {
+                names = update.nodes.iter().map(|(_, n)| (n.role(), accessible_name(update, n))).collect();
+            }
+        }
+        let english_left: Vec<_> = names.iter().filter(|(_, n)| english.contains(n)).collect();
+        assert!(english_left.is_empty(), "toolkit English still shown: {english_left:?}");
+        for expected in [Msg::A11yResizeRight, Msg::DockTabClose] {
+            let text = expected.text(Lang::En);
+            assert!(names.iter().any(|(_, n)| n == text), "missing {text:?}");
+        }
+        assert!(names.iter().any(|(r, n)| *r == egui::Role::ColorWell && !n.is_empty()));
+    }
+
+    #[test]
+    fn dividers_name_the_panels_on_each_side() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let splitters: Vec<String> = a11y_nodes(&mut app, &ctx)
+            .into_iter()
+            .filter(|(r, _, _)| *r == egui::Role::Splitter)
+            .map(|(_, l, _)| l)
+            .collect();
+        let title = |p: PanelId| p.title().text(Lang::En);
+        let join = Msg::A11yListJoin.text(Lang::En);
+        let expected = [
+            (
+                Msg::A11yDividerLeftRight,
+                title(PanelId::Canvas).to_owned(),
+                title(PanelId::ToolProps).to_owned(),
+            ),
+            (
+                Msg::A11yDividerLeftRight,
+                title(PanelId::Layers).to_owned(),
+                title(PanelId::Timeline).to_owned(),
+            ),
+            (
+                Msg::A11yDividerAboveBelow,
+                [title(PanelId::Canvas), title(PanelId::ToolProps)].join(join),
+                [title(PanelId::Layers), title(PanelId::Timeline)].join(join),
+            ),
+        ];
+        for (wording, first, second) in expected {
+            let name = wording.text_with(Lang::En, &[("first", &first), ("second", &second)]);
+            assert!(splitters.contains(&name), "missing {name:?} in {splitters:?}");
         }
     }
 

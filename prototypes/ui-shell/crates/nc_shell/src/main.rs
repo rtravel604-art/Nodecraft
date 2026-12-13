@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod a11y;
 mod app;
 mod canvas;
 mod dock;

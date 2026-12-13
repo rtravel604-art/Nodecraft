@@ -1,8 +1,8 @@
 //! Workspace manager: converts toolkit-free layouts to egui_dock state and
 //! back, and keeps one dock state per workspace.
 
-use egui_dock::{DockState, Node, NodeIndex, SurfaceIndex, Tree};
-use nc_ui_model::i18n::Msg;
+use egui_dock::{DockState, Node, NodeIndex, SurfaceIndex, Translations, Tree};
+use nc_ui_model::i18n::{Lang, Msg};
 use nc_ui_model::workspace::{Axis, Layout, PanelId, RATIO_MAX, RATIO_MIN, WorkspaceKind, restore};
 
 /// Which workspace is showing.
@@ -92,6 +92,51 @@ fn place(dock: &mut DockState<PanelId>, at: NodeIndex, layout: &Layout) {
         };
         place(dock, a, first);
         place(dock, b, second);
+    }
+}
+
+/// Each piece of egui_dock's own text, paired with the catalogue message that
+/// words it: tab menu entries, group and floating-window buttons, their
+/// tooltips, and the accessible names of buttons that show only an icon.
+pub fn dock_text(tr: &mut Translations) -> [(&mut String, Msg); 20] {
+    let Translations {
+        tab_context_menu: menu,
+        leaf,
+        accessibility: a11y,
+    } = tr;
+    [
+        (&mut menu.close_button, Msg::DockTabClose),
+        (&mut menu.eject_button, Msg::DockTabFloat),
+        (&mut menu.hide_tab_bar_button, Msg::DockTabHideStrip),
+        (&mut menu.show_tab_bar_button, Msg::DockTabShowStrip),
+        (&mut leaf.close_button_disabled_tooltip, Msg::DockGroupCloseBlocked),
+        (&mut leaf.close_all_button, Msg::DockWindowClose),
+        (&mut leaf.close_all_button_menu_hint, Msg::DockWindowCloseMenuHint),
+        (&mut leaf.close_all_button_modifier_hint, Msg::DockWindowCloseShiftHint),
+        (&mut leaf.close_all_button_modifier_menu_hint, Msg::DockWindowCloseShiftMenuHint),
+        (&mut leaf.close_all_button_disabled_tooltip, Msg::DockWindowCloseBlocked),
+        (&mut leaf.minimize_button, Msg::DockWindowCollapse),
+        (&mut leaf.minimize_button_menu_hint, Msg::DockWindowCollapseMenuHint),
+        (&mut leaf.minimize_button_modifier_hint, Msg::DockWindowCollapseShiftHint),
+        (&mut leaf.minimize_button_modifier_menu_hint, Msg::DockWindowCollapseShiftMenuHint),
+        (&mut a11y.close_button, Msg::DockTabClose),
+        (&mut a11y.add_button, Msg::DockAddPanel),
+        (&mut a11y.close_all_button, Msg::DockCloseGroup),
+        (&mut a11y.collapse_button, Msg::DockCollapseGroup),
+        (&mut a11y.expand_button, Msg::DockExpandGroup),
+        (&mut a11y.expand_window_button, Msg::DockExpandWindow),
+    ]
+}
+
+/// Gives a dock state the catalogue's wording for egui_dock's own text. Dock
+/// states made by `to_dock` start with egui_dock's English, so the shell calls
+/// this every frame; it only compares strings unless something changed.
+pub fn localize(dock: &mut DockState<PanelId>, lang: Lang) {
+    for (field, msg) in dock_text(&mut dock.translations) {
+        let text = msg.text(lang);
+        if field.as_str() != text {
+            text.clone_into(field);
+        }
     }
 }
 
@@ -251,6 +296,34 @@ impl WorkspaceManager {
         true
     }
 
+    /// Puts `panel` into the group that holds `onto` and makes it the active
+    /// tab: the keyboard alternative to dropping a tab on another group's tab
+    /// strip. Returns false, changing nothing, if either panel is not open,
+    /// both are already in one group, or `panel` is the main area's last panel.
+    pub fn stack_panel(&mut self, panel: PanelId, onto: PanelId) -> bool {
+        let Some(dock) = self.current_mut() else { return false };
+        let (Some(from), Some(to)) = (dock.find_tab(&panel), dock.find_tab(&onto)) else {
+            return false;
+        };
+        if from.node_path() == to.node_path() {
+            return false;
+        }
+        if from.surface == SurfaceIndex::main() && dock.main_surface().tabs().count() <= 1 {
+            return false;
+        }
+        if dock.remove_tab(from).is_none() {
+            return false;
+        }
+        // Removing a tab can collapse its group and renumber the tree.
+        let Some(to) = dock.find_tab(&onto) else { return false };
+        dock.set_focused_node_and_surface(to.node_path());
+        dock.push_to_focused_leaf(panel);
+        if let Some(path) = dock.find_tab(&panel) {
+            let _ = dock.set_active_tab(path);
+        }
+        true
+    }
+
     pub fn is_open(&mut self, panel: PanelId) -> bool {
         self.current_mut().is_some_and(|d| d.find_tab(&panel).is_some())
     }
@@ -365,6 +438,35 @@ mod tests {
         }
         assert!(!m.move_panel(PanelId::Canvas, DockEdge::Floating));
         assert_eq!(main_panels(&mut m), vec![PanelId::Canvas]);
+    }
+
+    #[test]
+    fn stacking_joins_groups_without_losing_or_duplicating_panels() {
+        let mut m = WorkspaceManager::new(WorkspaceKind::Drawing);
+        let all = main_panels(&mut m);
+        assert!(m.stack_panel(PanelId::Layers, PanelId::Timeline));
+        let d = m.current_mut().expect("workspace");
+        let (layers, timeline) = (
+            d.find_tab(&PanelId::Layers).expect("Layers"),
+            d.find_tab(&PanelId::Timeline).expect("Timeline"),
+        );
+        assert_eq!(layers.node_path(), timeline.node_path());
+        assert_eq!(
+            d.leaf(layers.node_path()).ok().map(|l| l.active),
+            Some(layers.tab),
+            "the moved panel is shown"
+        );
+        assert_eq!(main_panels(&mut m), all);
+        // Already together, a closed panel, or onto itself: nothing changes.
+        let before = m.current_mut().and_then(|d| from_dock(d)).map(|l| l.to_text());
+        assert!(!m.stack_panel(PanelId::Layers, PanelId::Timeline));
+        assert!(!m.stack_panel(PanelId::History, PanelId::Canvas));
+        assert!(!m.stack_panel(PanelId::Canvas, PanelId::Canvas));
+        assert_eq!(m.current_mut().and_then(|d| from_dock(d)).map(|l| l.to_text()), before);
+        // From a floating window back into the main area.
+        assert!(m.move_panel(PanelId::ToolProps, DockEdge::Floating));
+        assert!(m.stack_panel(PanelId::ToolProps, PanelId::Canvas));
+        assert_eq!(main_panels(&mut m), all);
     }
 
     #[test]

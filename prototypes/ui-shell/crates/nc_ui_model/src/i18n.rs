@@ -179,9 +179,52 @@ pub enum Msg {
     StatusPanelNotMoved,
     StatusWorkspaceNameEmpty,
     StatusWorkspaceNameReserved,
+    StackPanel,
+    StatusPanelStacked,
+    A11yDividerLeftRight,
+    A11yDividerAboveBelow,
+    A11yScroll,
+    A11yScrollTabs,
+    A11yTabStrip,
+    A11yListJoin,
+    A11yResizeLeft,
+    A11yResizeRight,
+    A11yResizeTop,
+    A11yResizeBottom,
+    A11yResizeTopLeft,
+    A11yResizeTopRight,
+    A11yResizeBottomLeft,
+    A11yResizeBottomRight,
+    DockTabClose,
+    DockTabFloat,
+    DockTabHideStrip,
+    DockTabShowStrip,
+    DockGroupCloseBlocked,
+    DockWindowClose,
+    DockWindowCloseMenuHint,
+    DockWindowCloseShiftHint,
+    DockWindowCloseShiftMenuHint,
+    DockWindowCloseBlocked,
+    DockWindowCollapse,
+    DockWindowCollapseMenuHint,
+    DockWindowCollapseShiftHint,
+    DockWindowCollapseShiftMenuHint,
+    DockAddPanel,
+    DockCloseGroup,
+    DockCollapseGroup,
+    DockExpandGroup,
+    DockExpandWindow,
 }
 
 impl Msg {
+    /// The message text with each `{name}` placeholder replaced by its value.
+    /// Whole-sentence templates let a translation reorder the inserted names.
+    pub fn text_with(self, lang: Lang, args: &[(&str, &str)]) -> String {
+        args.iter().fold(self.text(lang).to_owned(), |text, (name, value)| {
+            text.replace(&format!("{{{name}}}"), value)
+        })
+    }
+
     /// The message text in the given language.
     pub fn text(self, lang: Lang) -> &'static str {
         match lang {
@@ -352,6 +395,41 @@ fn en(m: Msg) -> &'static str {
         StatusPanelNotMoved => "The panel could not be moved because the workspace would be left empty",
         StatusWorkspaceNameEmpty => "Workspace names cannot be empty",
         StatusWorkspaceNameReserved => "That name belongs to a built-in workspace; choose another name",
+        StackPanel => "Into the group with",
+        StatusPanelStacked => "Panel added to the group",
+        A11yDividerLeftRight => "Divider: {first} to the left; {second} to the right",
+        A11yDividerAboveBelow => "Divider: {first} above; {second} below",
+        A11yScroll => "Scroll {panel}",
+        A11yScrollTabs => "Scroll the tab strip of {panel}",
+        A11yTabStrip => "Tab strip of {panel}",
+        A11yListJoin => ", ",
+        A11yResizeLeft => "Resize the floating window from its left edge",
+        A11yResizeRight => "Resize the floating window from its right edge",
+        A11yResizeTop => "Resize the floating window from its top edge",
+        A11yResizeBottom => "Resize the floating window from its bottom edge",
+        A11yResizeTopLeft => "Resize the floating window from its top-left corner",
+        A11yResizeTopRight => "Resize the floating window from its top-right corner",
+        A11yResizeBottomLeft => "Resize the floating window from its bottom-left corner",
+        A11yResizeBottomRight => "Resize the floating window from its bottom-right corner",
+        DockTabClose => "Close panel",
+        DockTabFloat => "Move to a floating window",
+        DockTabHideStrip => "Hide the tab strip",
+        DockTabShowStrip => "Show the tab strip",
+        DockGroupCloseBlocked => "This group holds a panel the workspace needs.",
+        DockWindowClose => "Close floating window",
+        DockWindowCloseMenuHint => "Right-click to close this floating window.",
+        DockWindowCloseShiftHint => "Hold Shift and click to close this floating window.",
+        DockWindowCloseShiftMenuHint => "Hold Shift and click, or right-click, to close this floating window.",
+        DockWindowCloseBlocked => "This floating window holds a panel the workspace needs.",
+        DockWindowCollapse => "Collapse floating window",
+        DockWindowCollapseMenuHint => "Right-click to collapse this floating window.",
+        DockWindowCollapseShiftHint => "Hold Shift and click to collapse this floating window.",
+        DockWindowCollapseShiftMenuHint => "Hold Shift and click, or right-click, to collapse this floating window.",
+        DockAddPanel => "Add panel",
+        DockCloseGroup => "Close every panel in this group",
+        DockCollapseGroup => "Collapse group",
+        DockExpandGroup => "Expand group",
+        DockExpandWindow => "Expand floating window",
     }
 }
 
@@ -365,5 +443,21 @@ mod tests {
         // internal ID only; the visible label must be our own wording.
         let label = Msg::ToolPointEdit.text(Lang::En).to_lowercase();
         assert!(!label.contains("contour"));
+    }
+
+    #[test]
+    fn templates_fill_every_placeholder_they_declare() {
+        let args = [("first", "A"), ("second", "B"), ("panel", "C")];
+        for msg in [
+            Msg::A11yDividerLeftRight,
+            Msg::A11yDividerAboveBelow,
+            Msg::A11yScroll,
+            Msg::A11yScrollTabs,
+            Msg::A11yTabStrip,
+        ] {
+            let text = msg.text_with(Lang::En, &args);
+            assert!(!text.contains('{') && !text.contains('}'), "{msg:?}: {text}");
+            assert_ne!(text, msg.text(Lang::En), "{msg:?} declares no placeholder");
+        }
     }
 }
