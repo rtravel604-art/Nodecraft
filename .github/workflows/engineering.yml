@@ -1,0 +1,92 @@
+# CI tooling reviewed 2026-12-13 (issue #13). Neither tool ships with Nodecraft.
+# actions/checkout v6.0.2 (MIT), verified tag and Node 24 action metadata:
+# https://github.com/actions/checkout/tree/de0fac2e4500dabe0009e67214ff5f5447ce83dd
+# cargo-deny 0.22.3 (MIT OR Apache-2.0), installed with its locked dependencies:
+# https://crates.io/crates/cargo-deny/0.22.3
+# A successful run cannot approve a licence change or replace docs/privacy.md.
+name: Rust engineering
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/engineering.yml'
+      - '**/*.rs'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
+      - '**/.cargo/**'
+      - '**/rust-toolchain*'
+      - '**/rustfmt.toml'
+      - '**/.rustfmt.toml'
+      - '**/clippy.toml'
+      - '**/.clippy.toml'
+      - 'crates/**'
+      - 'prototypes/ui-shell/**'
+      - 'deny.toml'
+  pull_request:
+    paths:
+      - '.github/workflows/engineering.yml'
+      - '**/*.rs'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
+      - '**/.cargo/**'
+      - '**/rust-toolchain*'
+      - '**/rustfmt.toml'
+      - '**/.rustfmt.toml'
+      - '**/clippy.toml'
+      - '**/.clippy.toml'
+      - 'crates/**'
+      - 'prototypes/ui-shell/**'
+      - 'deny.toml'
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.workspace }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: ['.', 'prototypes/ui-shell']
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Identify workspace and snapshot merged policy
+        id: scope
+        env:
+          WORKSPACE: ${{ matrix.workspace }}
+        run: |
+          if [[ ! -f "$WORKSPACE/Cargo.toml" ]]; then
+            echo "No manifest in $WORKSPACE. No Rust or policy checks ran." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          test -f "$WORKSPACE/Cargo.lock"
+          echo "Policy from main at $(git rev-parse origin/main)" >> "$GITHUB_STEP_SUMMARY"
+          git show origin/main:deny.toml > "$RUNNER_TEMP/deny.toml"
+          echo "present=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check Rust workspace
+        if: steps.scope.outputs.present == 'true'
+        working-directory: ${{ matrix.workspace }}
+        run: |
+          # Keep raw diagnostics off hosted logs. Reproduce the failing line locally.
+          trap 'echo "Rust command failed on script line $LINENO" >&2' ERR
+          rustup component add rustfmt clippy > /dev/null 2>&1
+          cargo fmt --all -- --check > /dev/null 2>&1
+          cargo check --workspace --all-targets --locked > /dev/null 2>&1
+          cargo clippy --workspace --all-targets --locked -- -D warnings > /dev/null 2>&1
+          cargo test --workspace --locked > /dev/null 2>&1
+
+      - name: Check dependencies against merged main policy
+        if: steps.scope.outputs.present == 'true'
+        working-directory: ${{ matrix.workspace }}
+        run: |
+          trap 'echo "Policy command failed on script line $LINENO" >&2' ERR
+          cargo install cargo-deny --version '=0.22.3' --locked > /dev/null 2>&1
+          cargo deny --locked --config "$RUNNER_TEMP/deny.toml" --target x86_64-unknown-linux-gnu check > /dev/null 2>&1
