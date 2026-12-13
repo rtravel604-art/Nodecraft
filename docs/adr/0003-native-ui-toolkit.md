@@ -1,13 +1,14 @@
 # ADR 0003: Native UI toolkit and dependency licences
 
-Status: Accepted for the toolkit and the root licence policy only (see item 6)
+Status: Accepted for the toolkit, the root licence policy and route 2 for option D only (see item 6)
 Date: 2026-12-12
 Decision: 2026-12-13, [maintainer decision in issue #10](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)
-Review updated: 2026-12-13 (second review)
+Option D route: 2026-12-13, [maintainer decision in issue #10](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072) (G4)
+Review updated: 2026-12-13 (second review; option D route and evidence recorded)
 
 ## Context
 
-R-009 needs a native Rust UI toolkit. The [framework evaluation](../ui-framework-evaluation.md) compares the candidates. This decision is tracked in issue #10. The experimental prototype (issue #9) uses egui and eframe 0.38.0 and egui_dock 0.23.0.
+R-009 needs a native Rust UI toolkit. The [framework evaluation](../ui-framework-evaluation.md) compares the candidates. This decision is tracked in issue #10. The experimental prototype (issue #9) uses egui and eframe 0.38.0 and egui_dock 0.23.0; from `4b765ef` it builds eframe and egui-winit from vendored copies (route 2 for option D).
 
 Three rules constrain the decision:
 
@@ -22,7 +23,7 @@ The first review of this ADR said that unresolved third-party terms block only b
 
 ## Decision
 
-The [maintainer decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005) accepted item 1, with the desktop integration confined to the shell as in item 5, and the root licence policy in item 4. It chose no route for option D (G4). Gates G2 to G10 and questions L1 to L5 stay open, so item 3 still applies.
+The [maintainer decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005) accepted item 1, with the desktop integration confined to the shell as in item 5, and the root licence policy in item 4. It chose no route for option D. A [second maintainer decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072) on the same day approved route 2 for option D (G4). G2, G3 and G6 to G10 and questions L1 to L5 remain as described under "Acceptance gates".
 
 1. **Toolkit.** Keep egui 0.38.0 and egui_dock 0.23.0, integrated through eframe 0.38.0 with the Glow renderer. The locked companion versions are:
    - egui-winit, egui_glow, epaint, emath and ecolor 0.38.0;
@@ -39,11 +40,12 @@ The [maintainer decision](https://github.com/rtravel604-art/Nodecraft/issues/10#
    - egui-winit depends on accesskit_winit with that crate's default features, which turn on `winit/wayland`;
    - eframe's Glow backend always turns on glutin's `egl` feature.
 
-   Option D is a candidate configuration. F8 records the limits of the earlier experiment.
-3. **Interim status.** Until one of the routes in "Options" is approved and in place:
-   - the current configuration in [PR #12](https://github.com/rtravel604-art/Nodecraft/pull/12) (Option A, `3e2fa85`) is BLOCKED for merge on Linux and Windows;
+   Option D, through route 2, is the configuration the prototype uses from [PR #12](https://github.com/rtravel604-art/Nodecraft/pull/12) commit `4b765ef`; F14 records its evidence. F8 records the earlier experiment.
+3. **Interim status.** Route 2 is approved and in place in [PR #12](https://github.com/rtravel604-art/Nodecraft/pull/12) from `4b765ef`:
+   - option A, which the prototype used before `4b765ef`, remains not approvable and must not return;
+   - the prototype still waits for the Windows part of G3 and for G7 before it merges;
    - macOS has open legal questions but no confirmed prohibition.
-4. **Root licence policy.** The earlier Option D review reported the same requirements. The maintainer explicitly approved these entries on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)). They take effect when this ADR merges:
+4. **Root licence policy.** The earlier Option D review reported the same requirements. The maintainer explicitly approved these entries on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)). They took effect when this ADR merged (PR #11, `82c578d`):
    - Add `BSD-3-Clause`, `Zlib`, `BSL-1.0`, `ISC` and `Unicode-3.0` to the root allow-list. All five are on the Craft list.
    - Add `[[licenses.clarify]]` entries giving `(MIT OR Apache-2.0) AND BSD-3-Clause` for accesskit, accesskit_consumer, accesskit_atspi_common, accesskit_macos and accesskit_windows.
    - Do not add `BSD-2-Clause`.
@@ -53,26 +55,26 @@ The [maintainer decision](https://github.com/rtravel604-art/Nodecraft/issues/10#
    - The prototype is a separate Cargo workspace under `prototypes/`, and production crates do not depend on it.
    - Workspace lints forbid `unsafe` in Nodecraft code. Dependencies' own `unsafe` is outside that rule.
    - Document editing goes through registered commands once R-002 and R-006 provide them.
-6. **Scope of approval.** The approval covers the toolkit in item 1, the shell confinement in item 5 and the root policy in item 4 (G1). Item 2 remains the requirement for code that depends on the toolkit; no route to meet it has been chosen (G4).
+6. **Scope of approval.** The first approval covers the toolkit in item 1, the shell confinement in item 5 and the root policy in item 4 (G1). Item 2 remains the requirement for code that depends on the toolkit. The [second approval](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072) covers route 2 for option D (G4), on these conditions: the vendored copies keep their copyright notices and licence texts, `ATTRIBUTION.md` records their source and upstream revision, each changed file carries a change notice, and the copies are removed once an egui release makes the same manifest changes.
 
-   The approval does not cover Wayland protocol bindings, EGL bindings, any licence outside the Craft list, a route for option D, or a binary release (AGENTS.md section 2.8).
+   Neither approval covers Wayland protocol bindings, EGL bindings, native Wayland support, any licence outside the Craft list, proposing the changes upstream (route 1), or a binary release (AGENTS.md section 2.8).
 
 ## Options
 
 | Option | Linux | Windows | macOS | AccessKit | Assessment |
 |---|---|---|---|---|---|
-| A. Current prototype: eframe with `accesskit`, `clipboard`, `glow`, `wayland`, `x11` | Links code generated from 17 LGPL-2.1-or-later definitions (finding F5). Also uses MIT-CMU and HPND-sell-variant material, and Khronos EGL material | Khronos EGL material | Findings F9 and F10 | Yes | Not approvable under AGENTS.md 2.5 and the Craft list |
+| A. Earlier prototype (before `4b765ef`): eframe with `accesskit`, `clipboard`, `glow`, `wayland`, `x11` | Links code generated from 17 LGPL-2.1-or-later definitions (finding F5). Also uses MIT-CMU and HPND-sell-variant material, and Khronos EGL material | Khronos EGL material | Findings F9 and F10 | Yes | Not approvable under AGENTS.md 2.5 and the Craft list |
 | B. As A, without eframe `wayland` | Unchanged; accesskit_winit still turns on `winit/wayland` | Unchanged | Unchanged | Yes | Not a remedy (verified in the first review) |
 | C. As A, without `accesskit` | Not pursued | | | No | Rejected: it removes accessibility (AGENTS.md section 4) |
-| D. As A, without `wayland`, after two manifest changes: egui-winit does not use accesskit_winit's defaults and needs smithay-clipboard only for `wayland`; eframe needs `egl` only for `wayland` | No Wayland protocol crates, no glutin_egl_sys | No glutin_egl_sys | Unchanged | Yes (verified on Linux) | **Recommended.** Needs an upstream release or an approved interim patch |
+| D. As A, without `wayland`, after two manifest changes: egui-winit does not use accesskit_winit's defaults and needs smithay-clipboard only for `wayland`; eframe needs `egl` only for `wayland` | No Wayland protocol crates, no glutin_egl_sys | No glutin_egl_sys | Unchanged | Yes (verified on Linux) | **Adopted for the prototype** through route 2 (approved 2026-12-13). Remove the patch when an egui release has the changes |
 | E. wgpu renderer instead of Glow | Still has the AccessKit → Wayland chain | Might avoid EGL; not evaluated | | Yes | Not evaluated; does not solve Linux |
 | F. Custom integration without eframe, creating the GL context directly | | | | Yes | Not recommended: glutin context creation and the glow loader require `unsafe` in Nodecraft code, which needs its own ADR |
 | G. Accept the material through a Craft amendment and legal review | | | | Yes | Outside this repository's authority. LGPL also needs a maintainer decision under AGENTS.md 2.5 |
 
 For option D, there are three routes, in order of preference:
-1. Propose the two manifest changes upstream to egui. Draft diffs against the published 0.38.0 manifests exist, but contacting upstream needs maintainer approval (AGENTS.md section 7).
-2. Use a time-limited `[patch.crates-io]` with vendored, manifest-only copies of egui-winit and eframe. This needs maintainer approval, and the copies must follow the vendored-code rules in AGENTS.md section 3: retained notices, `ATTRIBUTION.md` rows with source and commit, and changed-file notices. Remove the patch when upstream releases.
-3. Wait for an upstream release before merging the prototype.
+1. Propose the two manifest changes upstream to egui. Draft diffs against the published 0.38.0 manifests exist, but contacting upstream needs maintainer approval (AGENTS.md section 7). Not approved; upstream has not been contacted.
+2. Use a time-limited `[patch.crates-io]` with vendored, manifest-only copies of egui-winit and eframe. The copies must follow the vendored-code rules in AGENTS.md section 3: retained notices, `ATTRIBUTION.md` rows with source and commit, and changed-file notices. Remove the patch when upstream releases. **Approved on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072)) and implemented in PR #12 from `4b765ef` (F14).**
+3. Wait for an upstream release before merging the prototype. On 2026-12-13 no egui release after 0.38.0 existed on crates.io, and the egui-winit and eframe manifests on egui's `main` branch still had the lines that route 2 changes.
 
 ## Findings
 
@@ -151,11 +153,21 @@ Each fact was checked against the sources above or against the built binary.
   - the tab-strip scroll track takes keyboard focus but does nothing from the keyboard.
 
   The prototype (issue #9) takes egui_dock's text from the message catalogue and names the other controls with egui's documented output hook. It recognises them by their position in the dock and by egui 0.38.0's exact English strings, so the workaround must be checked again after any upgrade. The inert focus stop remains. Verified by automated tests and by inspecting the AT-SPI tree on Linux; no screen reader was used.
+- **F14. Option D through route 2 (PR #12, `4b765ef`).** Checked on 2026-12-13 on Linux x86_64 with Rust 1.97.0 and 1.99.1.
+  - **Vendored copies:** `prototypes/ui-shell/vendor/` holds eframe 0.38.0 and egui-winit 0.38.0, taken from the crates.io archives whose SHA-256 matched the lockfile. Only each `Cargo.toml` differs, with a change notice. Files not used in the build are left out: eframe's WebAssembly-only `src/web/` and each `Cargo.toml.orig`.
+  - **Lockfile:** 30 registry packages were removed and none added: 14 Wayland and Smithay crates and 16 other crates needed only for Wayland support, such as calloop, wl-clipboard-rs and quick-xml. eframe and egui-winit now build from the vendored copies. The result is byte-identical to the F8 scratch lockfile and locks 341 packages. glutin_egl_sys stays in `Cargo.lock` only because glutin requires it on Android. A test fails if any Wayland or Smithay package returns.
+  - **Graphs** (counted as in "Active graph" below): Windows 123 active (98 linked), Linux 189 (150 linked), macOS 134 (112 linked), 240 in the union. No Wayland, Smithay or glutin_egl_sys package is active on any of these targets.
+  - **Build and tests (Linux):** formatting, `cargo check`, Clippy with warnings denied and the release build pass with no warnings; 72 tests pass.
+  - **Other targets:** `cargo check` passes for x86_64-pc-windows-msvc, x86_64-apple-darwin and aarch64-apple-darwin, and Clippy for Windows and aarch64 macOS. These compile only; nothing was linked or run on Windows or macOS.
+  - **Linux release binary:** no Wayland protocol interface names, no `smithay`, no EGL symbols or `libEGL`, and no LGPL or Khronos licence wording. GLX symbols are present.
+  - **Native run (Linux, Xvfb, AT-SPI):** every step of the scripted smoke test passed, and the window closed with exit 0 and no stderr output. Only libGL and GLX were loaded. The AT-SPI tree was identical to the option A build at `591ee35`, apart from playback frame numbers.
+  - **cargo-deny:** see "cargo-deny results".
+  - **CI:** all nine jobs passed on `4b765ef` ([run](https://github.com/rtravel604-art/Nodecraft/actions/runs/49089135257)).
 
 ### Technical hypotheses (not verified)
 
 - **H1.** The egui maintainers would accept the two manifest changes. They have not been contacted.
-- **H2.** On Windows, a WGL-only glutin-winit configuration starts and renders. Not run on Windows.
+- **H2.** On Windows, a WGL-only glutin-winit configuration starts and renders. It compiles (F14) but has not been run on Windows.
 - **H3.** On Wayland desktops, the X11 build runs and is accessible through XWayland. Not tested.
 - **H4.** AccessKit behaves the same without the Wayland backend, because AT-SPI does not depend on the display protocol. Verified only on X11 under Xvfb.
 
@@ -167,7 +179,7 @@ Each fact was checked against the sources above or against the built binary.
 - **L4.** Can dispatch 0.2.0 be used and redistributed on the strength of its `MIT` declaration alone, without a licence text (F9)?
 - **L5.** Does the Craft standard's "every dependency" cover inputs compiled only into build-time tools and never shipped (F12)?
 
-## Evidence for the current prototype configuration (option A)
+## Evidence for option A (the prototype configuration before `4b765ef`)
 
 ### Archives
 
@@ -216,21 +228,22 @@ The following packages need no extra identifier, because an MIT or Apache-2.0 op
 
 The earlier review used cargo-deny 0.22.3 with `--offline` and advisory database revision `9af89d8` (2026-12-11). Option A used `check licenses bans sources`. The Option D rows report licence checks only.
 
-**Rerun status (issue #10).** The exact scratch manifest diffs, source revision and matching Option D lockfile were unavailable for this revision. PR #12 supplies Option A. No interim patch has been approved. No locked Option D checks were rerun on any target. The table preserves historical results only.
+**Rerun (2026-12-13).** Option D was rebuilt through route 2 in PR #12 at `4b765ef` (F14) and checked with all four checks (`advisories bans licenses sources`) under the merged root policy, offline, with the same cargo-deny version and advisory database. The other rows are historical.
 
 | Policy | Windows x86_64 | Linux x86_64 | macOS aarch64 | macOS x86_64 |
 |---|---|---|---|---|
-| Current main (`MIT`, `Apache-2.0`), option A | exit 4; 10 rejected | exit 4; 9 rejected | exit 4; 8 rejected | exit 4; 8 rejected |
-| Current main, option D (licenses only) | exit 4; 10 rejected | exit 4; 8 rejected | exit 4; 8 rejected | not run |
+| Merged main (`82c578d`), option D through route 2 (`4b765ef`), all checks | exit 0 | exit 0 | exit 0 | exit 0 |
+| Main before this ADR (`MIT`, `Apache-2.0`), option A | exit 4; 10 rejected | exit 4; 9 rejected | exit 4; 8 rejected | exit 4; 8 rejected |
+| Main before this ADR, option D scratch build (licenses only) | exit 4; 10 rejected | exit 4; 8 rejected | exit 4; 8 rejected | not run |
 | Proposed, without `BSD-3-Clause`, option A | 3 rejected | 3 rejected | 3 rejected | not run |
 | Proposed, option A | exit 0 | exit 0 | exit 0 | exit 0 |
-| Proposed, option D (licenses only) | exit 0 | exit 0 | exit 0 | not run |
+| Proposed, option D scratch build (licenses only) | exit 0 | exit 0 | exit 0 | not run |
 
-A passing cargo-deny result does not establish compliance. cargo-deny checks declared package licences and does not see findings F4 to F12. `check advisories` exits 0 with no findings. Rows labelled Proposed were run before the 2026-12-13 approval. The approved `deny.toml` has not changed since commit `239a1e6`. Results under the merged policy do not exist yet; G5 records them after this ADR merges.
+A passing cargo-deny result does not establish compliance. cargo-deny checks declared package licences and does not see findings F4 to F12. `check advisories` exits 0 with no findings. Rows labelled Proposed were run before the 2026-12-13 approval. The approved `deny.toml` has not changed since commit `239a1e6`. The first row uses the merged policy; the whole graph also exits 0. Its only licence warnings report that BSL-1.0 is not encountered on Linux and macOS. CI repeated the check for all four targets with a current advisory database ([run](https://github.com/rtravel604-art/Nodecraft/actions/runs/49089135257)). PR #12 records these results (G5).
 
 ## Limitations
 
-- **Platforms:** everything was built, tested and run on Linux x86_64 only. The Windows and macOS graphs were resolved and checked with cargo-deny, but nothing was built or run on either.
+- **Platforms:** everything was built, tested and run on Linux x86_64 only. The Windows and macOS graphs were resolved and checked with cargo-deny, and option D was type-checked for both (F14), but nothing was linked or run on either.
 - **Accessibility:** no screen reader was used. The AccessKit tree was inspected through AT-SPI on Linux.
 - **Licence classification:** protocol definitions were classified from their licence headers only. SPDX template matching used a local implementation of the matching guidelines.
 - **Legal review:** none has taken place.
@@ -239,18 +252,20 @@ A passing cargo-deny result does not establish compliance. cargo-deny checks dec
 
 Each gate must be met, or an authorised decision recorded, before the prototype or any production crate that depends on this toolkit merges.
 
-1. **G1 – Approval (met on merge):** the maintainer explicitly approved the root `deny.toml` additions and AccessKit clarifications on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)). The policy takes effect, and G1 is met, when this ADR merges.
+1. **G1 – Approval (met):** the maintainer explicitly approved the root `deny.toml` additions and AccessKit clarifications on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)). The policy took effect when this ADR merged (PR #11, `82c578d`).
 2. **G2 – No LGPL-derived code:** no build configuration used by Nodecraft compiles or links code generated from LGPL-2.1-or-later material. Verify by:
    - the absence of wayland-protocols-plasma and wayland-protocols-misc in `cargo tree` for every supported target;
    - a binary string check.
 
    The alternative is a recorded maintainer decision under AGENTS.md 2.5, informed by legal review on L1. This ADR cannot make that decision.
-3. **G3 – Craft list only (open):** no compiled or linked material uses an identifier missing from the Craft list (MIT-CMU, HPND-sell-variant, a Khronos `LicenseRef`) unless the Craft standard is first amended. G2 and G3 remain open for the configuration proposed for adoption.
-   - **Linux x86_64:** F8 covers the earlier X11/GLX scratch build under Xvfb, its tests, AT-SPI inspection and limited binary checks. Repeat the graph and binary checks on the approved locked configuration. XWayland remains untested.
-   - **Windows x86_64:** the earlier 127-package graph omitted `glutin_egl_sys`. Only graph and licence evidence exists. Build and test the locked WGL configuration natively, inspect the resulting binary and linked material for G2 and G3, then verify startup, rendering, keyboard operation, AccessKit and screen-reader behaviour under G7.
+
+   **Status (met on Linux; Windows binary check pending):** for option D in PR #12 (`4b765ef`), neither package is in `cargo tree` for any supported target or in `Cargo.lock`, and the Linux release binary passed the string check (F14). A Windows binary has not been built; its check is part of G3.
+3. **G3 – Craft list only (open):** no compiled or linked material uses an identifier missing from the Craft list (MIT-CMU, HPND-sell-variant, a Khronos `LicenseRef`) unless the Craft standard is first amended. G3 stays open until the Windows checks and the F12/L5 review below are done.
+   - **Linux x86_64:** done for the approved locked configuration: the graph and binary checks were repeated on `4b765ef` (F14). XWayland remains untested.
+   - **Windows x86_64:** the 123-package graph of `4b765ef` has no `glutin_egl_sys`, and the code compiles for the target (F14). Only graph, compile and licence evidence exists. Build and test the locked WGL configuration natively, inspect the resulting binary and linked material for G2 and G3, then verify startup, rendering, keyboard operation, AccessKit and screen-reader behaviour under G7.
    - **Both targets:** review generated material and build-time registry inputs (F12, L5). A clean graph or a successful runtime check alone cannot close the licence findings.
-4. **G4 – Option D route:** a maintainer chooses one of the three routes for option D and records it in issue #10.
-5. **G5 – Post-merge licence check:** run `cargo deny check` with the merged root policy for Windows, Linux and macOS against the prototype lockfile, and record the results in the prototype PR. Once R-003 CI exists, it runs this check.
+4. **G4 – Option D route (met):** a maintainer chooses one of the three routes for option D and records it in issue #10. The maintainer chose route 2 on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072)); PR #12 implements it from `4b765ef`.
+5. **G5 – Post-merge licence check (met):** run `cargo deny check` with the merged root policy for Windows, Linux and macOS against the prototype lockfile, and record the results in the prototype PR. Once R-003 CI exists, it runs this check. Recorded in PR #12 for `4b765ef`: exit 0 for all four targets, locally and in CI ([run](https://github.com/rtravel604-art/Nodecraft/actions/runs/49089135257)).
 6. **G6 – macOS:** answer L3 and L4 before macOS is listed as supported, and in any case before distribution.
 7. **G7 – Native verification:** verify native startup, rendering, keyboard operation and the AccessKit tree on Windows, and test with a screen reader. Linux evidence does not establish Windows or macOS behaviour.
 8. **G8 – Release review:** complete legal review before any binary release (AGENTS.md 2.8).
