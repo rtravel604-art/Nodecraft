@@ -2,7 +2,8 @@
 
 use eframe::egui::{self, Rect, Sense, Stroke, pos2, vec2};
 use nc_ui_model::i18n::Msg;
-use nc_ui_model::timeline::{COLUMN_MAX, COLUMN_MIN, FPS_MAX, FPS_MIN};
+use nc_ui_model::scene::LayerId;
+use nc_ui_model::timeline::{COLUMN_MAX, COLUMN_MIN, CellMove, FPS_MAX, FPS_MIN};
 
 use crate::app::PanelCtx;
 use crate::icons::{ButtonState, Icon, icon_button};
@@ -185,6 +186,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     ruler_resp.widget_info(|| egui::WidgetInfo::slider(true, (ctx.transport.frame + 1) as f64, &ruler_name));
 
     // Tracks.
+    let mut keyboard_scrolled = false;
     let out = egui::ScrollArea::both()
         .id_salt("nc_timeline_grid")
         .auto_shrink([false, false])
@@ -252,6 +254,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             if let Some(pos) = resp.interact_pointer_pos()
                 && (resp.clicked() || resp.drag_started())
             {
+                resp.request_focus();
                 let f = ((pos.x - origin.x) / col_w).floor().max(0.0) as usize;
                 let r = ((pos.y - origin.y) / row_h).floor().max(0.0) as usize;
                 if let Some(layer) = ctx.scene.layers().get(r) {
@@ -261,16 +264,78 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                     ctx.transport.go_to(f, frames);
                 }
             }
-            let name = format!("{}, {} {}", ctx.t(Msg::PanelTimeline), ctx.t(Msg::Frame), ctx.transport.frame + 1);
+
+            // Keyboard: arrows move the selected cell, Shift+Left/Right extends
+            // the range from its anchor. The grid keeps arrow keys while focused.
+            if resp.has_focus() {
+                ui.memory_mut(|m| {
+                    m.set_focus_lock_filter(
+                        resp.id,
+                        egui::EventFilter {
+                            horizontal_arrows: true,
+                            vertical_arrows: true,
+                            ..Default::default()
+                        },
+                    )
+                });
+                let moves = ui.input_mut(|i| {
+                    let mut v = Vec::new();
+                    for (key, mv) in [
+                        (egui::Key::ArrowLeft, CellMove::Left),
+                        (egui::Key::ArrowRight, CellMove::Right),
+                        (egui::Key::ArrowUp, CellMove::Up),
+                        (egui::Key::ArrowDown, CellMove::Down),
+                    ] {
+                        if i.consume_key(egui::Modifiers::SHIFT, key) {
+                            v.push((mv, true));
+                        } else if i.consume_key(egui::Modifiers::NONE, key) {
+                            v.push((mv, false));
+                        }
+                    }
+                    v
+                });
+                let order: Vec<LayerId> = ctx.scene.layers().iter().map(|l| l.id).collect();
+                for (mv, extend) in moves {
+                    if let Some(layer) = ctx.transport.move_selection(&order, ctx.rows.active, mv, extend, frames) {
+                        ctx.rows.active = Some(layer);
+                        if let Some(row) = order.iter().position(|id| *id == layer) {
+                            ctx.rows.scroll_to_show(row, viewport.height());
+                        }
+                        let cell_x = ctx.transport.frame as f32 * col_w;
+                        if cell_x < ctx.transport.scroll_x {
+                            ctx.transport.scroll_x = cell_x;
+                        } else if cell_x + col_w > ctx.transport.scroll_x + viewport.width() {
+                            ctx.transport.scroll_x = (cell_x + col_w - viewport.width()).max(0.0);
+                        }
+                        keyboard_scrolled = true;
+                    }
+                }
+            }
+
+            let layer_name = ctx
+                .rows
+                .active
+                .and_then(|id| ctx.scene.layer(id))
+                .map(|l| l.name.as_str())
+                .unwrap_or_default();
+            let mut name = format!(
+                "{}, {layer_name}, {} {}",
+                ctx.t(Msg::PanelTimeline),
+                ctx.t(Msg::Frame),
+                ctx.transport.frame + 1
+            );
+            if let Some(sel) = ctx.transport.selection.filter(|s| s.first != s.last) {
+                name.push_str(&format!(", {} {}–{}", ctx.t(Msg::SelectedFrames), sel.first + 1, sel.last + 1));
+            }
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Grid, true, &name));
         });
     let off = out.state.clamped_offset();
-    let mut changed = false;
-    if (off.y - ctx.rows.scroll_y).abs() > 0.5 {
+    let mut changed = keyboard_scrolled;
+    if !keyboard_scrolled && (off.y - ctx.rows.scroll_y).abs() > 0.5 {
         ctx.rows.scroll_y = off.y;
         changed = true;
     }
-    if (off.x - ctx.transport.scroll_x).abs() > 0.5 {
+    if !keyboard_scrolled && (off.x - ctx.transport.scroll_x).abs() > 0.5 {
         ctx.transport.scroll_x = off.x;
         changed = true;
     }

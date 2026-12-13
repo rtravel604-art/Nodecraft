@@ -21,6 +21,7 @@ pub struct CanvasView {
     pub rotation: f32,
     fit_pending: bool,
     in_progress: Option<Vec<[f32; 2]>>,
+    space_panned: bool,
 }
 
 impl Default for CanvasView {
@@ -31,6 +32,7 @@ impl Default for CanvasView {
             rotation: 0.0,
             fit_pending: true,
             in_progress: None,
+            space_panned: false,
         }
     }
 }
@@ -44,6 +46,16 @@ impl CanvasView {
 
     pub fn request_fit(&mut self) {
         self.fit_pending = true;
+    }
+
+    /// Records that Space was used as a pan modifier during the current hold.
+    pub fn note_space_pan(&mut self) {
+        self.space_panned = true;
+    }
+
+    /// Returns whether Space was used for panning since the last call, and resets it.
+    pub fn take_space_pan(&mut self) -> bool {
+        std::mem::take(&mut self.space_panned)
     }
 
     fn to_screen(&self, center: Pos2, p: [f32; 2]) -> Pos2 {
@@ -106,7 +118,20 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     if panning {
         ctx.canvas.pan += resp.drag_delta();
     }
+    if space && resp.dragged_by(egui::PointerButton::Primary) {
+        ctx.canvas.note_space_pan();
+    }
     if resp.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                resp.id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            )
+        });
         let step = 24.0;
         ui.input(|i| {
             if i.key_down(egui::Key::ArrowLeft) {

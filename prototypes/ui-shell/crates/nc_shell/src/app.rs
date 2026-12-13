@@ -360,7 +360,15 @@ impl ShellApp {
         }
         let frames = self.scene.frame_count();
         ctx.input_mut(|i| {
-            if i.consume_key(Modifiers::NONE, Key::Space) {
+            // Space toggles playback on release, and only if it was not held
+            // as the canvas pan modifier. The press is consumed so it does not
+            // also activate a focused button.
+            let _ = i.consume_key(Modifiers::NONE, Key::Space);
+            let released = i
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Key { key: Key::Space, pressed: false, modifiers, .. } if modifiers.is_none()));
+            if released && !self.canvas.take_space_pan() {
                 self.transport.toggle_play();
             }
             if i.consume_key(Modifiers::NONE, Key::Comma) {
@@ -867,6 +875,40 @@ mod tests {
         assert!(app.rows.active.is_some_and(|id| app.scene.layer(id).is_some()));
         app.handle(Intent::Undo);
         assert_eq!(app.scene.layers().len(), n + 1);
+    }
+
+    fn key(k: Key, pressed: bool) -> egui::Event {
+        egui::Event::Key {
+            key: k,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn space_tap_toggles_playback_but_space_drag_pan_does_not() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let _ = frame(&ctx, &mut app, input());
+        // Tap: press and release with no panning in between.
+        for pressed in [true, false] {
+            let mut i = input();
+            i.events.push(key(Key::Space, pressed));
+            let _ = frame(&ctx, &mut app, i);
+        }
+        assert!(app.transport.playing, "a Space tap starts playback");
+        app.transport.toggle_play();
+        // Hold Space, pan the canvas, release.
+        let mut i = input();
+        i.events.push(key(Key::Space, true));
+        let _ = frame(&ctx, &mut app, i);
+        app.canvas.note_space_pan();
+        let mut i = input();
+        i.events.push(key(Key::Space, false));
+        let _ = frame(&ctx, &mut app, i);
+        assert!(!app.transport.playing, "panning with Space must not toggle playback");
     }
 
     #[test]

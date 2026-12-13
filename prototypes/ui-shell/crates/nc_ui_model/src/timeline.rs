@@ -49,8 +49,33 @@ impl RowsView {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CellSelection {
     pub layer: LayerId,
+    /// The cell where the selection started; extensions grow from here.
+    pub anchor: usize,
+    /// The cell most recently moved to (the moving end of the range).
+    pub cursor: usize,
     pub first: usize,
     pub last: usize,
+}
+
+impl CellSelection {
+    fn new(layer: LayerId, anchor: usize, cursor: usize) -> Self {
+        Self {
+            layer,
+            anchor,
+            cursor,
+            first: anchor.min(cursor),
+            last: anchor.max(cursor),
+        }
+    }
+}
+
+/// Keyboard movement within the timeline grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CellMove {
+    Left,
+    Right,
+    Up,
+    Down,
 }
 
 /// Playhead, transport and zoom.
@@ -140,23 +165,42 @@ impl Transport {
         changed
     }
 
-    /// Selects a cell, extending within the same row when `extend` is set.
+    /// Selects a cell. With `extend`, the range grows or shrinks from the
+    /// original anchor within the same row.
     pub fn select_cell(&mut self, layer: LayerId, frame: usize, extend: bool) {
-        self.selection = match (self.selection, extend) {
-            (Some(sel), true) if sel.layer == layer => {
-                let anchor = sel.first;
-                Some(CellSelection {
-                    layer,
-                    first: anchor.min(frame),
-                    last: anchor.max(frame),
-                })
-            }
-            _ => Some(CellSelection {
-                layer,
-                first: frame,
-                last: frame,
-            }),
+        self.selection = Some(match self.selection {
+            Some(sel) if extend && sel.layer == layer => CellSelection::new(layer, sel.anchor, frame),
+            _ => CellSelection::new(layer, frame, frame),
+        });
+    }
+
+    /// Moves the selection with the keyboard. `rows` is the layer order shown
+    /// in the timeline. Left/Right move along frames (extending with `extend`);
+    /// Up/Down move to the neighbouring layer and collapse to one cell.
+    /// The playhead follows the moved cell. Returns the selected layer.
+    pub fn move_selection(
+        &mut self,
+        rows: &[LayerId],
+        active: Option<LayerId>,
+        mv: CellMove,
+        extend: bool,
+        frame_count: usize,
+    ) -> Option<LayerId> {
+        let last_frame = frame_count.checked_sub(1)?;
+        let (layer, cursor) = match self.selection {
+            Some(sel) if rows.contains(&sel.layer) => (sel.layer, sel.cursor),
+            _ => (active.or_else(|| rows.first().copied())?, self.frame),
         };
+        let row = rows.iter().position(|id| *id == layer)?;
+        let (layer, frame, extend) = match mv {
+            CellMove::Left => (layer, cursor.saturating_sub(1), extend),
+            CellMove::Right => (layer, (cursor + 1).min(last_frame), extend),
+            CellMove::Up => (rows.get(row.checked_sub(1)?).copied()?, cursor, false),
+            CellMove::Down => (rows.get(row + 1).copied()?, cursor, false),
+        };
+        self.select_cell(layer, frame, extend);
+        self.go_to(frame, frame_count);
+        Some(layer)
     }
 }
 
@@ -246,6 +290,44 @@ mod tests {
     }
 
     #[test]
+    fn repeated_extension_keeps_the_original_anchor() {
+        let a = LayerId(1);
+        let mut t = Transport::default();
+        t.select_cell(a, 5, false);
+        t.select_cell(a, 2, true);
+        t.select_cell(a, 7, true);
+        assert_eq!(t.selection.map(|s| (s.first, s.last)), Some((5, 7)));
+        t.select_cell(a, 4, true);
+        assert_eq!(t.selection.map(|s| (s.first, s.last)), Some((4, 5)));
+    }
+
+    #[test]
+    fn keyboard_moves_and_extends_selection_within_bounds() {
+        let rows = [LayerId(1), LayerId(2)];
+        let mut t = Transport::default();
+        // With no selection, the active layer and playhead frame are the start.
+        t.go_to(3, 10);
+        assert_eq!(
+            t.move_selection(&rows, Some(LayerId(1)), CellMove::Right, false, 10),
+            Some(LayerId(1))
+        );
+        assert_eq!(t.selection.map(|s| (s.first, s.last)), Some((4, 4)));
+        t.move_selection(&rows, None, CellMove::Right, true, 10);
+        t.move_selection(&rows, None, CellMove::Right, true, 10);
+        assert_eq!(t.selection.map(|s| (s.first, s.last)), Some((4, 6)));
+        assert_eq!(t.frame, 6, "playhead follows the moved cell");
+        assert_eq!(t.move_selection(&rows, None, CellMove::Down, true, 10), Some(LayerId(2)));
+        assert_eq!(t.selection.map(|s| (s.layer, s.first, s.last)), Some((LayerId(2), 6, 6)));
+        // Edges: no wrap, no movement past the last row or frame.
+        assert_eq!(t.move_selection(&rows, None, CellMove::Down, false, 10), None);
+        for _ in 0..20 {
+            t.move_selection(&rows, None, CellMove::Right, false, 10);
+        }
+        assert_eq!(t.selection.map(|s| s.cursor), Some(9));
+        assert_eq!(t.move_selection(&rows, None, CellMove::Left, false, 0), None);
+    }
+
+    #[test]
     fn shift_selection_extends_within_one_row_only() {
         let (a, b) = (LayerId(1), LayerId(2));
         let mut t = Transport::default();
@@ -255,6 +337,8 @@ mod tests {
             t.selection,
             Some(CellSelection {
                 layer: a,
+                anchor: 5,
+                cursor: 2,
                 first: 2,
                 last: 5
             })
@@ -264,6 +348,8 @@ mod tests {
             t.selection,
             Some(CellSelection {
                 layer: b,
+                anchor: 7,
+                cursor: 7,
                 first: 7,
                 last: 7
             })

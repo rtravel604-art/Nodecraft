@@ -142,6 +142,7 @@ pub enum Msg {
     FrameRate,
     TimelineZoom,
     Frame,
+    SelectedFrames,
     // Status
     StatusReady,
     StatusFrame,
@@ -298,6 +299,7 @@ fn en(m: Msg) -> &'static str {
         FrameRate => "fps",
         TimelineZoom => "Timeline zoom",
         Frame => "Frame",
+        SelectedFrames => "selected frames",
         StatusReady => "Ready",
         StatusFrame => "Frame",
         StatusZoom => "Zoom",
