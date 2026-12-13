@@ -25,7 +25,7 @@ The versions and evaluation claims below come from the original 2026-12-12 revie
 
 | Framework | Version | Licence | A | B | C (accessibility) | D (docking) | Maturity | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| **egui + eframe + egui_dock** | 0.38.0 / 0.23.0 | egui: MIT OR Apache-2.0; egui_dock: MIT | Yes | Needs ADR for transitive licences (below) | AccessKit built in (`egui-winit` `accesskit` feature) | egui_dock: tabs, splits, drag-to-dock, floating windows; eframe multi-viewport gives real OS windows | Widely used for editors and tools | **Recommended** |
+| **egui + eframe + egui_dock** | 0.38.0 / 0.23.0 | egui: MIT OR Apache-2.0; egui_dock: MIT | Yes | Needs ADR for transitive licences (below) | AccessKit built in (`egui-winit` `accesskit` feature); some library controls are unnamed or English-only and need a shell workaround (ADR 0003, F13) | egui_dock: tabs, splits, drag-to-dock, floating windows; eframe multi-viewport gives real OS windows | Widely used for editors and tools | **Recommended** |
 | iced | 0.14.0 | MIT | Yes | Needs ADR (similar list) | No AccessKit dependency anywhere in the 0.14 crates (checked `iced_*` Cargo manifests) | PaneGrid splits only; no tabbed/floating docking | Mature, Elm-style | Fails C today |
 | Slint | current | GPL-3.0 / royalty-free / commercial | Yes | **Not allowed** by deny.toml or AGENTS §3 | Has accessibility | Limited | Mature | Excluded |
 | gpui (Zed) | — | Apache-2.0 | Yes | Unverified | Upstream status unverified; accessibility appears in community forks only | Build ourselves | Tied to Zed releases | Not now |

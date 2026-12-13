@@ -142,6 +142,13 @@ Each fact was checked against the sources above or against the built binary.
 - **F10. The objc2 licence document states an uncertainty.** The document shared by the objc2 0.3 / 0.6 crates says they are "(usually automatically) derived from Apple SDKs" and that "it is unclear whether distributing derived works such as these crates are allowed". It also says that using the crates requires Xcode, whose licence the user has already accepted. This is upstream's own uncertainty, not a confirmed restriction. The objc2 0.2 / 0.5 generation makes no such statement.
 - **F11. AccessKit contains Chromium-derived code.** accesskit, accesskit_consumer, accesskit_atspi_common, accesskit_macos and accesskit_windows contain files derived from Chromium under BSD-3-Clause, as the upstream `LICENSE.chromium` states at the revision each archive records. The published metadata declares only `MIT OR Apache-2.0`, and the archives omit that licence. Hence the clarify entries; without `BSD-3-Clause`, cargo-deny reports 3 errors on each target.
 - **F12. khronos_api embeds every registry.** khronos_api 3.1.0 includes all of its registries (GL, EGL, WGL, GLX, ANGLE and WebGL) as constants. Under option D they are compiled into the GLX and WGL build scripts but not into the shipped binary.
+- **F13. The toolkit leaves some controls unnamed or English-only.** In egui 0.38.0 and egui_dock 0.23.0:
+  - egui_dock's dividers, its tab-strip scroll handle and scroll track, and egui's scroll bars have no accessible name;
+  - egui names the eight floating-window resize handles and every colour button in English, with no setting to change them;
+  - egui_dock's own text (tab menu, group and window buttons, tooltips) defaults to English but can be replaced through its public `Translations` settings;
+  - the tab-strip scroll track takes keyboard focus but does nothing from the keyboard.
+
+  The prototype (issue #9) takes egui_dock's text from the message catalogue and names the other controls with egui's documented output hook. It recognises them by their position in the dock and by egui 0.38.0's exact English strings, so the workaround must be checked again after any upgrade. The inert focus stop remains. Verified by automated tests and by inspecting the AT-SPI tree on Linux; no screen reader was used.
 
 ### Technical hypotheses (not verified)
 
@@ -241,3 +248,4 @@ Each gate must be met, or an authorised decision recorded, before the prototype 
 7. **G7 – Native verification:** verify native startup, rendering, keyboard operation and the AccessKit tree on Windows, and test with a screen reader. Linux evidence does not establish Windows or macOS behaviour.
 8. **G8 – Release review:** complete legal review before any binary release (AGENTS.md 2.8).
 9. **G9 – Tracking:** R-002, R-003, R-009 and F-001 stay open, and the prototype stays experimental (issue #9).
+10. **G10 – Toolkit accessibility gaps (F13):** before production UI depends on this toolkit, either the gaps are fixed upstream or the workaround is kept, covered by tests and re-checked at every egui or egui_dock upgrade. The tab-strip focus stop needs an upstream fix, or a recorded decision to accept it. Contacting upstream needs maintainer approval.
