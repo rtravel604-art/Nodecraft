@@ -49,7 +49,14 @@ The versions and evaluation claims below come from the original 2026-12-12 revie
 
 [ADR 0003](adr/0003-native-ui-toolkit.md) records the proposed root policy, exact versions, alternatives, and representative paths from the actual prototype lockfile. The checks in the original evaluation used a separate configuration with default features. They are historical and do not establish the selected build's licence requirements.
 
-The 2026-12-13 review of the selected build found material inside packages that cargo-deny does not check: Chromium-derived AccessKit code under BSD-3-Clause, Wayland protocol definitions under LGPL-2.1-or-later on Linux, a Khronos notice in the EGL registry on Windows and Linux, and an Apple SDK statement in the macOS bindings. ADR 0003 lists them as release blockers. Other toolkits built on winit with Wayland support may reach the same protocol packages; that was not checked for the alternatives above.
+The 2026-12-13 review of the selected build found material inside packages that cargo-deny does not check: Chromium-derived AccessKit code under BSD-3-Clause, Wayland protocol definitions under LGPL-2.1-or-later on Linux, a Khronos notice in the EGL registry on Windows and Linux, and an Apple SDK statement in the macOS bindings. The second review (also 2026-12-13) found that these items affect development builds as well as releases:
+- AGENTS.md 2.5 forbids linking LGPL source.
+- The Craft licence standard forbids using a licence that is not on its list.
+- The Linux release binary contains data generated from the LGPL definitions.
+
+ADR 0003 therefore requires a build configuration without Wayland protocol bindings or EGL bindings (its option D). Published egui 0.38.0 cannot produce that configuration without two small manifest changes. AccessKit is kept in every option considered.
+
+Any toolkit that uses winit's Wayland backend reaches wayland-protocols-plasma: winit 0.30's `wayland` feature and winit 0.31's winit-wayland both depend on it. Whether each alternative above enables that backend was not checked.
 
 The prototype uses an installed font at runtime. The build disables eframe defaults and does not enable bundled fonts.
 

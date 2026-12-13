@@ -2,46 +2,173 @@
 
 Status: Proposed
 Date: 2026-12-12
-Review updated: 2026-12-13
+Review updated: 2026-12-13 (second review)
 
 ## Context
 
-R-009 needs a native Rust UI toolkit. The [framework evaluation](../ui-framework-evaluation.md) compares the candidates. The [Craft licence standard](https://github.com/storytold/craft-contrib/blob/main/standards/licences.md) lists the licences a Craft project may allow. AGENTS.md section 3 requires a merged ADR before an identifier is added to the root `deny.toml`. The root allow-list may be narrower than the Craft list but never wider. The experimental prototype (issue #9) uses eframe and egui 0.38.0 and egui_dock 0.23.0. This decision is tracked in issue #10.
+R-009 needs a native Rust UI toolkit. The [framework evaluation](../ui-framework-evaluation.md) compares the candidates. This decision is tracked in issue #10. The experimental prototype (issue #9) uses egui and eframe 0.38.0 and egui_dock 0.23.0.
+
+Three rules constrain the decision:
+
+- **AGENTS.md section 2.5:** "Do not read, copy or link GPL, LGPL or AGPL source." This applies to every build, not only to distributed binaries.
+- **AGENTS.md section 3:** an identifier is added to the root `deny.toml` only by a merged ADR. The root allow-list may be narrower than the Craft list, never wider.
+- **[Craft licence standard](https://github.com/storytold/craft-contrib/blob/main/standards/licences.md)** (consulted 2026-12-13):
+  - "A licence not on it MUST NOT be used until it is added here."
+  - Identifiers are added by a Craft amendment (RFC-0000 section 1.2).
+  - "A repository SHOULD NOT add an identifier."
+
+The first review of this ADR said that unresolved third-party terms block only binary distribution. That was wrong. Under the three rules above, a package that compiles and links material under LGPL-2.1-or-later, or under an identifier missing from the Craft list, cannot be adopted for development builds either. A package manifest that declares `MIT` does not settle the terms of the files inside the package. This revision corrects the decision accordingly.
 
 ## Proposed decision
 
-1. **Toolkit.** Use egui with eframe 0.38.0 and egui_dock 0.23.0. The locked companion versions are egui-winit, egui_glow, epaint, emath and ecolor 0.38.0; winit 0.30.13; accesskit_winit 0.34.3; glutin 0.32.3; glow 0.17.0; arboard 3.7.0.
-2. **Features.** eframe has `default-features = false` with `accesskit`, `clipboard`, `glow`, `wayland` and `x11` enabled. egui_dock has `default-features = false`.
-   - AccessKit is required for accessibility.
-   - The clipboard supports text editing.
-   - Glow is the renderer.
-   - The Linux features keep both windowing paths.
-   - Bundled fonts, link opening, persistence and wgpu are not enabled.
-   - Fonts installed on the user's system are found at runtime. No font file is added to the repository.
-3. **Architecture boundaries.**
-   - Toolkit and windowing crates are dependencies of the shell crate only. In the prototype, `nc_shell` depends on eframe and egui_dock. `nc_ui_model` and `nc_theme` have no dependencies (checked with `cargo tree`).
-   - The prototype is a separate Cargo workspace under `prototypes/`. Production crates do not depend on it.
-   - Workspace lints forbid `unsafe` in Nodecraft code. Dependencies' own `unsafe` is outside that rule.
-   - Document editing goes through registered commands once R-002 and R-003 provide them. The prototype's demonstration model is not that engine.
-4. **Root licence policy.**
-   - Add `BSD-3-Clause`, `Zlib`, `BSL-1.0`, `ISC` and `Unicode-3.0` to the root allow-list.
-   - Add `[[licenses.clarify]]` entries giving `(MIT OR Apache-2.0) AND BSD-3-Clause` for accesskit, accesskit_consumer, accesskit_atspi_common, accesskit_macos and accesskit_windows.
-   - All five identifiers are on the Craft list.
-   - Do not add `BSD-2-Clause`.
-   - The prototype uses the root policy. No separate allow-list.
-5. **Scope of approval.** Approving this ADR approves the toolkit for development and the root policy above. It does not approve distributing a binary: the items under "Matters outside cargo-deny" remain release blockers until separately decided.
+1. **Toolkit.** Keep egui 0.38.0 and egui_dock 0.23.0, integrated through eframe 0.38.0 with the Glow renderer. The locked companion versions are:
+   - egui-winit, egui_glow, epaint, emath and ecolor 0.38.0;
+   - winit 0.30.13 and accesskit_winit 0.34.3;
+   - glutin 0.32.3, glow 0.17.0 and arboard 3.7.0.
+2. **Required configuration.** Use only a build configuration that:
+   - compiles no Wayland protocol bindings, so no wayland-protocols, wayland-protocols-plasma, wayland-protocols-misc or wayland-protocols-wlr;
+   - compiles no EGL bindings (glutin_egl_sys);
+   - keeps AccessKit on every platform.
 
-## Evidence (2026-12-13, Linux x86_64, Rust 1.97.0)
+   That means X11 with GLX on Linux, WGL on Windows and CGL on macOS. Native Wayland sessions would use XWayland (UNVERIFIED).
+
+   **Published egui 0.38.0 cannot produce this configuration.** Two published manifests force it, and no feature selection in Nodecraft can override Cargo's additive features:
+   - egui-winit depends on accesskit_winit with that crate's default features, which turn on `winit/wayland`;
+   - eframe's Glow backend always turns on glutin's `egl` feature.
+
+   Option D below shows that changing only those two manifests produces the required configuration.
+3. **Interim status.** Until one of the routes in "Options" is approved and in place:
+   - the prototype's current configuration is BLOCKED for merge on Linux and Windows;
+   - macOS has open legal questions but no confirmed prohibition.
+4. **Root licence policy.** These entries are unchanged by this revision; Option D was re-checked and still needs every one:
+   - Add `BSD-3-Clause`, `Zlib`, `BSL-1.0`, `ISC` and `Unicode-3.0` to the root allow-list. All five are on the Craft list.
+   - Add `[[licenses.clarify]]` entries giving `(MIT OR Apache-2.0) AND BSD-3-Clause` for accesskit, accesskit_consumer, accesskit_atspi_common, accesskit_macos and accesskit_windows.
+   - Do not add `BSD-2-Clause`.
+   - Do not create a separate allow-list for the prototype.
+5. **Architecture boundaries.**
+   - Toolkit and windowing crates are dependencies of the shell crate only. In the prototype, `nc_shell` depends on eframe and egui_dock, and `nc_ui_model` and `nc_theme` have no dependencies (checked with `cargo tree`).
+   - The prototype is a separate Cargo workspace under `prototypes/`, and production crates do not depend on it.
+   - Workspace lints forbid `unsafe` in Nodecraft code. Dependencies' own `unsafe` is outside that rule.
+   - Document editing goes through registered commands once R-002 and R-006 provide them.
+6. **Scope of approval.** Approving this ADR would approve:
+   - the toolkit;
+   - the required configuration in item 2;
+   - the root policy in item 4.
+
+   It would not approve Wayland protocol bindings, EGL bindings, any licence outside the Craft list, or a binary release (AGENTS.md section 2.8).
+
+## Options
+
+| Option | Linux | Windows | macOS | AccessKit | Assessment |
+|---|---|---|---|---|---|
+| A. Current prototype: eframe with `accesskit`, `clipboard`, `glow`, `wayland`, `x11` | Links code generated from 17 LGPL-2.1-or-later definitions (finding F5). Also uses MIT-CMU and HPND-sell-variant material, and Khronos EGL material | Khronos EGL material | Findings F9 and F10 | Yes | Not approvable under AGENTS.md 2.5 and the Craft list |
+| B. As A, without eframe `wayland` | Unchanged; accesskit_winit still turns on `winit/wayland` | Unchanged | Unchanged | Yes | Not a remedy (verified in the first review) |
+| C. As A, without `accesskit` | Not pursued | | | No | Rejected: it removes accessibility (AGENTS.md section 4) |
+| D. As A, without `wayland`, after two manifest changes: egui-winit does not use accesskit_winit's defaults and needs smithay-clipboard only for `wayland`; eframe needs `egl` only for `wayland` | No Wayland protocol crates, no glutin_egl_sys | No glutin_egl_sys | Unchanged | Yes (verified on Linux) | **Recommended.** Needs an upstream release or an approved interim patch |
+| E. wgpu renderer instead of Glow | Still has the AccessKit → Wayland chain | Might avoid EGL; not evaluated | | Yes | Not evaluated; does not solve Linux |
+| F. Custom integration without eframe, creating the GL context directly | | | | Yes | Not recommended: glutin context creation and the glow loader require `unsafe` in Nodecraft code, which needs its own ADR |
+| G. Accept the material through a Craft amendment and legal review | | | | Yes | Outside this repository's authority. LGPL also needs a maintainer decision under AGENTS.md 2.5 |
+
+For option D, there are three routes, in order of preference:
+1. Propose the two manifest changes upstream to egui. Draft diffs against the published 0.38.0 manifests exist, but contacting upstream needs maintainer approval (AGENTS.md section 7).
+2. Use a time-limited `[patch.crates-io]` with vendored, manifest-only copies of egui-winit and eframe. This needs maintainer approval, and the copies must follow the vendored-code rules in AGENTS.md section 3: retained notices, `ATTRIBUTION.md` rows with source and commit, and changed-file notices. Remove the patch when upstream releases.
+3. Wait for an upstream release before merging the prototype.
+
+## Findings
+
+### Sources
+
+Each source below was consulted on 2026-12-13.
+- **Crate data:** the locked crate archives from static.crates.io (`Cargo.lock` checksums) and crates.io version and dependency metadata (`https://crates.io/api/v1/crates/<name>`).
+- **SPDX:** licence-list templates and texts from `https://github.com/spdx/license-list-data` (`template/` and `text/`; list release dated 2026-11-25), for `MIT`, `MIT-Khronos-old`, `MIT-CMU` and `HPND-sell-variant`.
+- **Craft:** the licence standard linked in Context.
+- **Upstream repositories:** the objc2 licence document and the AccessKit `LICENSE.chromium`, as retained under `licenses/prototype/` with their revisions.
+
+### Established facts
+
+Each fact was checked against the sources above or against the built binary.
+
+- **F1. egui-winit depends on accesskit_winit's default features.** In the published manifests:
+  - egui-winit 0.38.0 makes `accesskit_winit` optional with default features;
+  - accesskit_winit 0.34.3's default features are `accesskit_unix`, `async-io`, `rwh_06`, `winit/x11` and `winit/wayland`;
+  - egui-winit's `clipboard` feature includes `smithay-clipboard` on Linux and the BSDs, whatever the `wayland` feature says.
+- **F2. Native Wayland in winit always brings in the KDE protocols.**
+  - winit 0.30.13's `wayland` feature always includes `wayland-protocols-plasma` (`client`) and smithay-client-toolkit 0.19.
+  - winit 0.31.0-beta.5, through winit-wayland, also depends on wayland-protocols-plasma without making it optional.
+  - These are the newest stable releases: eframe, egui-winit and egui_glow 0.38.0; egui_dock 0.23.0; accesskit_winit 0.34.3; winit 0.30.13; wayland-protocols-plasma 0.3.12.
+- **F3. Every bundled protocol is generated.** With `client` enabled, wayland-protocols-plasma 0.3.12 generates client code for all 30 of its protocol definitions, and wayland-protocols-misc 0.3.12 for all 4. Neither crate has per-protocol features.
+- **F4. Licence headers.** These were read from licence headers only; protocol bodies were not read (AGENTS.md 2.5).
+
+  | Crate | Definitions |
+  |---|---|
+  | wayland-protocols-plasma 0.3.12 | 17 `LGPL-2.1-or-later`, 10 `MIT-CMU`, 1 `BSD-3-Clause`, 1 `MIT`, 1 with no statement (`fullscreen-shell.xml`) |
+  | wayland-protocols-misc 0.3.12 | 1 `LGPL-2.1-or-later` (`server-decoration.xml`), 3 MIT wording |
+  | wayland-protocols-wlr 0.3.12 | 6 HPND-style wording, 4 MIT wording |
+  | wayland-protocols 0.32.13 | 5 HPND-style wording, 49 MIT wording |
+
+  The `wlr-data-control` notice matches the SPDX `HPND-sell-variant` template. None of the identifiers `LGPL-2.1-or-later`, `MIT-CMU` or `HPND-sell-variant` is on the Craft list.
+- **F5. LGPL-derived data is linked, not just compiled.** In the release binary of option A (Linux x86_64):
+  - symbols from 28 of the 30 plasma protocol modules are present, and wayland-protocols-misc contributes none;
+  - the interface names of all 17 LGPL-2.1-or-later plasma protocols are present as strings.
+
+  Data generated from those definitions is therefore linked into the executable.
+- **F6. eframe always uses EGL.** eframe 0.38.0 enables glutin `egl` and `wgl` on every non-web target. glutin_egl_sys 0.7.1 generates EGL bindings from `egl.xml` in khronos_api 3.1.0.
+- **F7. The `egl.xml` notice has no SPDX identifier.** It was compared with SPDX licence-list templates from the 2026-11-25 release, using a local implementation of the SPDX matching guidelines.
+  - It does not match `MIT`, because of two wording differences: "this software and/or associated documentation files" and "the Materials are furnished".
+  - It does not match `MIT-Khronos-old`, which requires a "MODIFICATIONS TO THIS FILE…" paragraph that `egl.xml` lacks.
+
+  No SPDX identifier was found, so the notice would need a `LicenseRef`, which is not on the Craft list. The official SPDX matching tools were not run (UNVERIFIED).
+- **F8. Option D works on Linux.** In a scratch copy of the prototype, only the two published manifests were changed (accesskit_winit without default features; smithay-clipboard moved under `wayland`; `egl` moved under `wayland`), and eframe's `wayland` feature was dropped.
+
+  | Target | Packages | Wayland, smithay, sctk or glutin_egl_sys |
+  |---|---|---|
+  | Linux | 193 | none |
+  | Windows | 127 | no glutin_egl_sys |
+  | macOS | unchanged | |
+
+  On Linux the spike was built and run:
+  - **Build, tests, licences:** the release build passed, all 59 tests passed, and cargo-deny with the proposed policy exited 0 on all three targets.
+  - **Native run (Xvfb, AT-SPI):**
+    - the window opened at 1600×900 and rendered through GLX;
+    - the AccessKit tree had 106 nodes;
+    - keyboard, theme and Move panel actions worked;
+    - the window closed with exit 0 and no stderr output.
+  - **Binary contents:** the binary has no `org_kde`, `zwlr` or `wl_compositor` strings and no EGL, GL or Wayland libraries linked at load time.
+  - **Licences still needed:** the same five extra identifiers. BSL-1.0 is used only on Windows.
+- **F9. dispatch 0.2.0 has no licence text.**
+  - It declares `license = "MIT"`.
+  - No licence file was found in its archive, at its recorded upstream revision (`82d6c7a`) or on the upstream default branch; common file names return 404.
+  - Its chain is accesskit_macos 0.27.3 (the newest release) → objc2-app-kit 0.2.2 (`NSAccessibility`) → objc2-foundation 0.2.2 → dispatch.
+- **F10. The objc2 licence document states an uncertainty.** The document shared by the objc2 0.3 / 0.6 crates says they are "(usually automatically) derived from Apple SDKs" and that "it is unclear whether distributing derived works such as these crates are allowed". It also says that using the crates requires Xcode, whose licence the user has already accepted. This is upstream's own uncertainty, not a confirmed restriction. The objc2 0.2 / 0.5 generation makes no such statement.
+- **F11. AccessKit contains Chromium-derived code.** accesskit, accesskit_consumer, accesskit_atspi_common, accesskit_macos and accesskit_windows contain files derived from Chromium under BSD-3-Clause, as the upstream `LICENSE.chromium` states at the revision each archive records. The published metadata declares only `MIT OR Apache-2.0`, and the archives omit that licence. Hence the clarify entries; without `BSD-3-Clause`, cargo-deny reports 3 errors on each target.
+- **F12. khronos_api embeds every registry.** khronos_api 3.1.0 includes all of its registries (GL, EGL, WGL, GLX, ANGLE and WebGL) as constants. Under option D they are compiled into the GLX and WGL build scripts but not into the shipped binary.
+
+### Technical hypotheses (not verified)
+
+- **H1.** The egui maintainers would accept the two manifest changes. They have not been contacted.
+- **H2.** On Windows, a WGL-only glutin-winit configuration starts and renders. Not run on Windows.
+- **H3.** On Wayland desktops, the X11 build runs and is accessible through XWayland. Not tested.
+- **H4.** AccessKit behaves the same without the Wayland backend, because AT-SPI does not depend on the display protocol. Verified only on X11 under Xvfb.
+
+### Legal and governance questions (not answered here)
+
+- **L1.** Does compiling and linking Rust code generated from LGPL-2.1-or-later protocol definitions subject the executable to LGPL obligations? This ADR assumes neither that it does nor that it does not. Separately, is that "linking LGPL source" under AGENTS.md 2.5? That is a maintainer interpretation.
+- **L2.** Should the `egl.xml` notice, MIT-CMU and HPND-sell-variant be added to the Craft list? That requires a Craft amendment.
+- **L3.** Do the Xcode licence terms restrict distributing objc2-derived works (F10)?
+- **L4.** Can dispatch 0.2.0 be used and redistributed on the strength of its `MIT` declaration alone, without a licence text (F9)?
+- **L5.** Does the Craft standard's "every dependency" cover inputs compiled only into build-time tools and never shipped (F12)?
+
+## Evidence for the current prototype configuration (option A)
 
 ### Archives
 
 - `Cargo.lock` locks 371 registry packages.
-- `cargo fetch --locked` downloaded all 371 archives from static.crates.io. Every archive's SHA-256 matched `Cargo.lock` (0 mismatches, 0 missing). This replaces the earlier report of 351 verified archives and 20 index-only records.
+- `cargo fetch --locked` downloaded all 371 archives from static.crates.io. Every archive's SHA-256 matched `Cargo.lock` (0 mismatches, 0 missing).
 - The published duplicate 2.0.1 archive (`8e92f10a…`, matching `Cargo.lock`) declares `license = "MIT OR Apache-2.0"` and contains `LICENSE-MIT` and `LICENSE-APACHE`. It is a build-time procedural macro of egui_dock.
 
 ### Active graph
 
-Normal and build edges were resolved with `cargo tree --locked -e normal,build --target <triple>` and the selected features. The prototype has no development dependencies.
+These counts come from `cargo tree --locked -e normal,build --target <triple>` with the selected features. The prototype has no development dependencies.
 
 | Target | Active packages | Linked into the binary | Build-time only |
 |---|---|---|---|
@@ -50,77 +177,67 @@ Normal and build edges were resolved with `cargo tree --locked -e normal,build -
 | macOS aarch64 and x86_64 (identical) | 134 | 112 | 22 |
 | Union of the three | 276 | | |
 
-Of the other 95 locked packages, 34 are not active on any target with the selected features. The remaining 61 are active only on targets not supported here (Android, iOS, WebAssembly, Redox, non-MSVC Windows). The lockfile therefore lists packages that no supported build compiles.
+Of the other 95 locked packages:
+- 34 are not active on any target with the selected features;
+- 61 are active only on targets not supported here.
 
-### Why each identifier is needed
+### Why each proposed identifier is needed
 
 The chains start at `nc_shell` and were taken from `cargo tree -i` on the stated target.
 
 | Identifier | Packages and platforms | Dependency chain | Alternative |
 |---|---|---|---|
-| BSD-3-Clause | accesskit 0.25.2 and accesskit_consumer 0.39.3 (all three); accesskit_windows 0.35.3 (Windows); accesskit_macos 0.27.3 (macOS); accesskit_atspi_common 0.21.2 (Linux) | eframe (`accesskit`) → egui-winit → accesskit_winit → accesskit_windows / accesskit_macos / accesskit_unix → accesskit_consumer → accesskit; on Linux accesskit_unix → accesskit_atspi_common | None. These crates contain files derived from Chromium under BSD-3-Clause. The upstream repository's `LICENSE.chromium` states this, at the revision each archive records. The published metadata declares only `MIT OR Apache-2.0` and the archives omit the Chromium licence, hence the clarify entries. Without BSD-3-Clause, `cargo deny check licenses` with the clarify entries reports 3 errors on each target. |
-| Zlib | foldhash 0.2.0 (all three); foldhash 0.1.5 (Linux) | foldhash 0.2.0: hashbrown 0.17.2 (used by accesskit_consumer, the platform AccessKit adapter and epaint → vello_cpu; also indexmap on Linux) and epaint → harfrust / skrifa → read-fonts. foldhash 0.1.5: eframe → egui-winit → arboard → wl-clipboard-rs → tree_magic_mini → petgraph → hashbrown 0.15.5 | None; sole licence. |
-| BSL-1.0 | clipboard-win 5.5.0 and error-code 3.4.0 (Windows) | eframe (`clipboard`) → egui-winit → arboard → clipboard-win → error-code | None, other than giving up the text clipboard. BSL-1.0 does not require the notice in object-code-only copies. |
-| ISC | libloading 0.8.9 (all three) | eframe → glutin (and glutin-winit) → libloading; on Linux also glutin → wayland-sys → dlib → libloading | None; sole licence. |
-| Unicode-3.0 | yoke 0.8.4 and zerofrom 0.1.8 (all three; their derive crates are build-only); unicode-properties 0.1.5 (all three); unicode-ident 1.0.27 (linked on Linux, build-only elsewhere) | epaint → harfrust / skrifa / read-fonts → yoke → zerofrom; egui → epaint → unicode-properties; Linux: eframe → egui-winit → accesskit_winit → accesskit_unix → zbus (and atspi-common) → proc-macro2 / syn → unicode-ident | None. unicode-properties and unicode-ident declare `(MIT OR Apache-2.0) AND Unicode-3.0`, so the Unicode term always applies. |
+| BSD-3-Clause | accesskit 0.25.2 and accesskit_consumer 0.39.3 (all three); accesskit_windows 0.35.3 (Windows); accesskit_macos 0.27.3 (macOS); accesskit_atspi_common 0.21.2 (Linux) | eframe (`accesskit`) → egui-winit → accesskit_winit → platform adapter → accesskit_consumer → accesskit; on Linux accesskit_unix → accesskit_atspi_common | None (F11) |
+| Zlib | foldhash 0.2.0 (all three); foldhash 0.1.5 (Linux, option A only) | foldhash 0.2.0: hashbrown 0.17.2 (accesskit_consumer, the platform adapter, epaint → vello_cpu) and epaint → harfrust / skrifa → read-fonts. foldhash 0.1.5: egui-winit → arboard → wl-clipboard-rs → tree_magic_mini → petgraph → hashbrown 0.15.5 | None; sole licence |
+| BSL-1.0 | clipboard-win 5.5.0 and error-code 3.4.0 (Windows) | eframe (`clipboard`) → egui-winit → arboard → clipboard-win → error-code | None, other than giving up the text clipboard |
+| ISC | libloading 0.8.9 (all three) | eframe → glutin (and glutin-winit) → libloading | None; sole licence |
+| Unicode-3.0 | yoke 0.8.4, zerofrom 0.1.8, unicode-properties 0.1.5 (all three); unicode-ident 1.0.27 (linked on Linux, build-only elsewhere) | epaint → harfrust / skrifa / read-fonts → yoke → zerofrom; epaint → unicode-properties; Linux: accesskit_unix → zbus → proc-macro2 / syn → unicode-ident | None; these declare `… AND Unicode-3.0` |
 
-The following identifiers are not needed. In each case an MIT or Apache-2.0 option is selected, or the package is not built:
+The following packages need no extra identifier, because an MIT or Apache-2.0 option is selected or the package is not built:
 
 | Package | Declared | Selection or reason |
 |---|---|---|
-| zerocopy 0.8.66 (all three), zerocopy-derive (macOS, build-only) | `BSD-2-Clause OR Apache-2.0 OR MIT` | MIT |
-| moxcms 0.8.2, pxfm 0.2.1 (all three) | `BSD-3-Clause OR Apache-2.0` | Apache-2.0. BSD-3-Clause is added only for AccessKit. |
-| self_cell 1.3.0 (all three) | `Apache-2.0 OR GPL-2.0-only` | Apache-2.0 |
+| zerocopy 0.8.66, zerocopy-derive | `BSD-2-Clause OR Apache-2.0 OR MIT` | MIT |
+| moxcms 0.8.2, pxfm 0.2.1 | `BSD-3-Clause OR Apache-2.0` | Apache-2.0 |
+| self_cell 1.3.0 | `Apache-2.0 OR GPL-2.0-only` | Apache-2.0 |
 | slotmap 1.1.1, num_enum 0.7.6 | `Zlib`; `BSD-3-Clause OR MIT OR Apache-2.0` | Active only on unsupported targets |
 | zlib-rs 0.6.9 | `Zlib` | Not active on any target |
 
 ### cargo-deny results
 
-These results were produced with cargo-deny 0.22.3, run with `--offline` on the unchanged prototype `Cargo.lock`, using `check licenses bans sources` for each target. The advisory database revision was `9af89d8` (2026-12-11).
+These runs used cargo-deny 0.22.3 with `--offline`, `check licenses bans sources`, and advisory database revision `9af89d8` (2026-12-11).
 
 | Policy | Windows x86_64 | Linux x86_64 | macOS aarch64 | macOS x86_64 |
 |---|---|---|---|---|
-| Current main (`MIT`, `Apache-2.0`) | exit 4; licenses FAILED, 10 rejected | exit 4; 9 rejected | exit 4; 8 rejected | exit 4; 8 rejected |
-| First proposal plus the AccessKit clarify entries, without `BSD-3-Clause` | licenses FAILED, 3 rejected | FAILED, 3 rejected | FAILED, 3 rejected | not run |
-| This proposal | exit 0; licenses ok | exit 0; licenses ok | exit 0; licenses ok | exit 0; licenses ok |
+| Current main (`MIT`, `Apache-2.0`), option A | exit 4; 10 rejected | exit 4; 9 rejected | exit 4; 8 rejected | exit 4; 8 rejected |
+| Current main, option D (licenses only) | exit 4; 10 rejected | exit 4; 8 rejected | exit 4; 8 rejected | not run |
+| Proposed, without `BSD-3-Clause`, option A | 3 rejected | 3 rejected | 3 rejected | not run |
+| Proposed, option A | exit 0 | exit 0 | exit 0 | exit 0 |
+| Proposed, option D (licenses only) | exit 0 | exit 0 | exit 0 | not run |
 
-Further notes on these runs:
-- Under the current policy the rejected packages are the `BSL-1.0`, `Zlib`, `ISC` and `Unicode-3.0` ones in the table above.
-- The first proposal without the clarify entries passes. That is only because the AccessKit metadata omits BSD-3-Clause.
-- Under this proposal, `bans` reports duplicate-version warnings: 3 on Windows, 11 on Linux and 7 on each macOS target. Linux and macOS also warn that `BSL-1.0` is not used on that target. `sources` passes.
-- `check advisories` exits 0 with no findings.
-- Results after approval have not been produced, because approving and merging this ADR is a maintainer decision.
-
-## Matters outside cargo-deny
-
-`cargo deny` checks each package's declared licence. It does not see material inside a package that carries other terms. A passing result therefore does not establish licence compliance. The following items were found by inspecting the archives. Each one blocks distributing a binary for the platforms shown until a maintainer or legal decision resolves it.
-
-1. **Linux: Wayland protocol definitions under LGPL-2.1-or-later.**
-   - wayland-protocols-plasma 0.3.12 bundles 30 protocol definitions: 17 `LGPL-2.1-or-later`, 10 `MIT-CMU`, 1 `BSD-3-Clause`, 1 `MIT` and 1 without a statement.
-   - wayland-protocols-misc 0.3.12 bundles one `LGPL-2.1-or-later` definition.
-   - Rust bindings are generated from these definitions at build time and linked in. AGENTS.md 2.5 prohibits linking LGPL source.
-   - Chains: eframe → egui-winit → accesskit_winit, whose default features enable `winit/wayland`, → winit → wayland-protocols-plasma; and eframe (`clipboard`) → egui-winit → smithay-clipboard → smithay-client-toolkit 0.20 → wayland-protocols-misc.
-   - Removing eframe's `wayland` feature does not remove either package (verified with a modified copy of the workspace). egui-winit enables accesskit_winit's default features, and its `clipboard` feature includes smithay-clipboard on Linux.
-   - The same build also uses `MIT-CMU` and HPND-style protocol notices (wayland-protocols-wlr, wayland-protocols), which are not on the Craft list.
-   - Options:
-     - (a) Legal review of whether generating bindings from these definitions is linking LGPL source, and a maintainer decision under AGENTS.md 2.5.
-     - (b) Treat Linux as a development platform only, with no Linux binary distributed, until (a) or (c).
-     - (c) Upstream changes that make these protocols optional, for example egui-winit disabling accesskit_winit's default features. The text clipboard would also have to be given up or replaced on Linux.
-2. **Windows and Linux: Khronos EGL registry.** glutin_egl_sys 0.7.1 generates EGL bindings from `egl.xml` in khronos_api 3.1.0. That file carries an MIT-style Khronos notice covering "the Materials" and requires the notice to be kept in copies or substantial portions. The prototype change retains the notice. It is not on the Craft list under any identifier. Whether it exactly matches SPDX `MIT-Khronos-old` is UNVERIFIED. The GL, GLX and WGL registries used are Apache-2.0, and the ANGLE registries are not used. A decision is needed. Using the wgpu renderer instead of Glow might avoid the EGL bindings on Windows; that is UNVERIFIED and would be a separate dependency change.
-3. **macOS: Apple SDK derivation.** The licence document shared by the objc2 0.3 / 0.6 crates (objc2, objc2-encode, objc2-foundation, objc2-app-kit, objc2-core-foundation, objc2-core-graphics, block2 0.6, dispatch2) states two things. The crates are usually derived from Apple SDKs, and it is unclear whether the Xcode licence allows distributing such derived works. The objc2 0.2 / 0.5 generation, reached through accesskit_macos, makes no such statement but comes from the same project. Legal review is required.
-4. **macOS: dispatch 0.2.0.** It declares `MIT`, but neither its archive nor the upstream revision it records contains a licence text. UNVERIFIED.
+A passing cargo-deny result does not establish compliance. cargo-deny checks declared package licences and does not see findings F4 to F12. `check advisories` exits 0 with no findings. Results under a merged policy do not exist, because nothing has been approved or merged.
 
 ## Limitations
 
-- Builds, tests, cargo-deny and the native smoke test ran on Linux x86_64 only. The Windows and macOS graphs were resolved with `cargo tree` and checked with cargo-deny, but no binary was built or run on either platform.
-- No screen reader was used. The AccessKit tree was inspected through AT-SPI on Linux.
-- The licence classification of protocol definitions uses their SPDX tags or, where none is present, their notice wording.
-- Legal review has not taken place.
+- **Platforms:** everything was built, tested and run on Linux x86_64 only. The Windows and macOS graphs were resolved and checked with cargo-deny, but nothing was built or run on either.
+- **Accessibility:** no screen reader was used. The AccessKit tree was inspected through AT-SPI on Linux.
+- **Licence classification:** protocol definitions were classified from their licence headers only. SPDX template matching used a local implementation of the matching guidelines.
+- **Legal review:** none has taken place.
 
 ## Acceptance gates
 
-1. A maintainer reviews and merges this ADR and the root `deny.toml` change before any dependent Rust change merges. Merging it does not resolve the items under "Matters outside cargo-deny".
-2. After the merge, run `cargo deny check` with the merged root policy for Windows, Linux and macOS against the prototype lockfile. Record the results in the prototype PR.
-3. Before any binary distribution, resolve each item under "Matters outside cargo-deny" for the platforms concerned and complete legal review (AGENTS.md 2.8). Each retained text must match its package, with notices and wording preserved.
-4. Verify native startup, rendering, keyboard operation and the AccessKit tree on Windows, and with a screen reader, before relying on the toolkit for production work. Linux evidence does not establish Windows or macOS behaviour.
-5. Track the prototype under issue #9. R-002, R-003, R-009 and F-001 remain open.
+Each gate must be met, or an authorised decision recorded, before the prototype or any production crate that depends on this toolkit merges.
+
+1. **G1 – Approval:** a maintainer approves and merges this ADR, including the root `deny.toml` change.
+2. **G2 – No LGPL-derived code:** no build configuration used by Nodecraft compiles or links code generated from LGPL-2.1-or-later material. Verify by:
+   - the absence of wayland-protocols-plasma and wayland-protocols-misc in `cargo tree` for every supported target;
+   - a binary string check.
+
+   The alternative is a recorded maintainer decision under AGENTS.md 2.5, informed by legal review on L1. This ADR cannot make that decision.
+3. **G3 – Craft list only:** no compiled or linked material uses an identifier missing from the Craft list (MIT-CMU, HPND-sell-variant, a Khronos `LicenseRef`) unless the Craft standard is first amended. Option D meets G2 and G3 for Linux and Windows.
+4. **G4 – Option D route:** a maintainer chooses one of the three routes for option D and records it in issue #10.
+5. **G5 – Post-merge licence check:** run `cargo deny check` with the merged root policy for Windows, Linux and macOS against the prototype lockfile, and record the results in the prototype PR. Once R-003 CI exists, it runs this check.
+6. **G6 – macOS:** answer L3 and L4 before macOS is listed as supported, and in any case before distribution.
+7. **G7 – Native verification:** verify native startup, rendering, keyboard operation and the AccessKit tree on Windows, and test with a screen reader. Linux evidence does not establish Windows or macOS behaviour.
+8. **G8 – Release review:** complete legal review before any binary release (AGENTS.md 2.8).
+9. **G9 – Tracking:** R-002, R-003, R-009 and F-001 stay open, and the prototype stays experimental (issue #9).
