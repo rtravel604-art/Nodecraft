@@ -4,7 +4,7 @@ Status: Accepted for the toolkit, the root licence policy and route 2 for option
 Date: 2026-12-12
 Decision: 2026-12-13, [maintainer decision in issue #10](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)
 Option D route: 2026-12-13, [maintainer decision in issue #10](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072) (G4)
-Review updated: 2026-12-13 (second review; option D route and evidence recorded)
+Review updated: 2026-12-13 (second review; option D route, its evidence and a Windows 11 run recorded)
 
 ## Context
 
@@ -43,7 +43,7 @@ The [maintainer decision](https://github.com/rtravel604-art/Nodecraft/issues/10#
    Option D, through route 2, is the configuration the prototype uses from [PR #12](https://github.com/rtravel604-art/Nodecraft/pull/12) commit `4b765ef`; F14 records its evidence. F8 records the earlier experiment.
 3. **Interim status.** Route 2 is approved and in place in [PR #12](https://github.com/rtravel604-art/Nodecraft/pull/12) from `4b765ef`:
    - option A, which the prototype used before `4b765ef`, remains not approvable and must not return;
-   - the prototype still waits for the Windows part of G3 and for G7 before it merges;
+   - the prototype still waits for the Windows binary inspection in G3 before it merges;
    - macOS has open legal questions but no confirmed prohibition.
 4. **Root licence policy.** The earlier Option D review reported the same requirements. The maintainer explicitly approved these entries on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7667688005)). They took effect when this ADR merged (PR #11, `82c578d`):
    - Add `BSD-3-Clause`, `Zlib`, `BSL-1.0`, `ISC` and `Unicode-3.0` to the root allow-list. All five are on the Craft list.
@@ -145,7 +145,7 @@ Each fact was checked against the sources above or against the built binary.
   - Its chain is accesskit_macos 0.27.3 (the newest release) → objc2-app-kit 0.2.2 (`NSAccessibility`) → objc2-foundation 0.2.2 → dispatch.
 - **F10. The objc2 licence document states an uncertainty.** The document shared by the objc2 0.3 / 0.6 crates says they are "(usually automatically) derived from Apple SDKs" and that "it is unclear whether distributing derived works such as these crates are allowed". It also says that using the crates requires Xcode, whose licence the user has already accepted. This is upstream's own uncertainty, not a confirmed restriction. The objc2 0.2 / 0.5 generation makes no such statement.
 - **F11. AccessKit contains Chromium-derived code.** accesskit, accesskit_consumer, accesskit_atspi_common, accesskit_macos and accesskit_windows contain files derived from Chromium under BSD-3-Clause, as the upstream `LICENSE.chromium` states at the revision each archive records. The published metadata declares only `MIT OR Apache-2.0`, and the archives omit that licence. Hence the clarify entries; without `BSD-3-Clause`, cargo-deny reports 3 errors on each target.
-- **F12. khronos_api embeds every registry.** khronos_api 3.1.0 includes all of its registries (GL, EGL, WGL, GLX, ANGLE and WebGL) as constants. The earlier review classified these as build-script inputs for GLX and WGL. Their exclusion from a Windows executable remains unverified. L5 remains open.
+- **F12. khronos_api embeds every registry.** khronos_api 3.1.0 includes all of its registries (GL, EGL, WGL, GLX, ANGLE and WebGL) as constants. The earlier review classified these as build-script inputs for GLX and WGL. For Windows, the source of PR #12 at `6861f67` shows how: khronos_api is used only by gl_generator, a build dependency of glutin_wgl_sys, and `cargo tree -e normal` for x86_64-pc-windows-msvc does not list it. glutin_wgl_sys asks gl_generator for WGL bindings only, so gl_generator parses `wgl.xml`, which states Apache-2.0; no ANGLE extensions are requested and `egl.xml` is not read. No built Windows binary has been inspected to confirm this (G3). L5 remains open.
 - **F13. The toolkit leaves some controls unnamed or English-only.** In egui 0.38.0 and egui_dock 0.23.0:
   - egui_dock's dividers, its tab-strip scroll handle and scroll track, and egui's scroll bars have no accessible name;
   - egui names the eight floating-window resize handles and every colour button in English, with no setting to change them;
@@ -163,11 +163,15 @@ Each fact was checked against the sources above or against the built binary.
   - **Native run (Linux, Xvfb, AT-SPI):** every step of the scripted smoke test passed, and the window closed with exit 0 and no stderr output. Only libGL and GLX were loaded. The AT-SPI tree was identical to the option A build at `591ee35`, apart from playback frame numbers.
   - **cargo-deny:** see "cargo-deny results".
   - **CI:** all nine jobs passed on `4b765ef` ([run](https://github.com/rtravel604-art/Nodecraft/actions/runs/49089135257)).
+- **F15. Windows 11 run (reported by the maintainer, PR #12 at `6861f67`).** On 2026-12-13 the maintainer built `6861f67` as a release build for x86_64-pc-windows-msvc on Windows 11 and ran it by hand. Not independently reproduced.
+  - **Reported working:** startup and rendering of the default workspace, with the prototype notice; tool switching, with Tool Properties following the tool; Pencil, Eraser, layers and timeline; keyboard operation; the AccessKit tree, inspected with an accessibility tree tool; the Narrator screen reader; closing with no error text.
+  - **As documented:** Select, Paint and Point Edit do not edit the canvas.
+  - **Not reported or not run:** `cargo test`, Clippy and the working-tree state; the binary word search and loaded-library check (G2, G3); which tree tool was used; NVDA; a written record of what Narrator said.
 
 ### Technical hypotheses (not verified)
 
 - **H1.** The egui maintainers would accept the two manifest changes. They have not been contacted.
-- **H2.** On Windows, a WGL-only glutin-winit configuration starts and renders. It compiles (F14) but has not been run on Windows.
+- **H2.** On Windows, a WGL-only glutin-winit configuration starts and renders. The maintainer's Windows 11 run of `6861f67` started and rendered (F15); which GL libraries it loaded was not checked.
 - **H3.** On Wayland desktops, the X11 build runs and is accessible through XWayland. Not tested.
 - **H4.** AccessKit behaves the same without the Wayland backend, because AT-SPI does not depend on the display protocol. Verified only on X11 under Xvfb.
 
@@ -243,7 +247,7 @@ A passing cargo-deny result does not establish compliance. cargo-deny checks dec
 
 ## Limitations
 
-- **Platforms:** everything was built, tested and run on Linux x86_64 only. The Windows and macOS graphs were resolved and checked with cargo-deny, and option D was type-checked for both (F14), but nothing was linked or run on either.
+- **Platforms:** builds, tests and scripted runs were on Linux x86_64 only. The Windows and macOS graphs were resolved and checked with cargo-deny, and option D was type-checked for both (F14). The maintainer built and ran `6861f67` by hand on Windows 11 (F15). Nothing was built or run on macOS.
 - **Accessibility:** no screen reader was used. The AccessKit tree was inspected through AT-SPI on Linux.
 - **Licence classification:** protocol definitions were classified from their licence headers only. SPDX template matching used a local implementation of the matching guidelines.
 - **Legal review:** none has taken place.
@@ -259,15 +263,15 @@ Each gate must be met, or an authorised decision recorded, before the prototype 
 
    The alternative is a recorded maintainer decision under AGENTS.md 2.5, informed by legal review on L1. This ADR cannot make that decision.
 
-   **Status (met on Linux; Windows binary check pending):** for option D in PR #12 (`4b765ef`), neither package is in `cargo tree` for any supported target or in `Cargo.lock`, and the Linux release binary passed the string check (F14). A Windows binary has not been built; its check is part of G3.
+   **Status (met on Linux; Windows binary check pending):** for option D in PR #12 (`4b765ef`), neither package is in `cargo tree` for any supported target or in `Cargo.lock`, and the Linux release binary passed the string check (F14). A Windows binary was built and run (F15) but not inspected; that check is part of G3.
 3. **G3 – Craft list only (open):** no compiled or linked material uses an identifier missing from the Craft list (MIT-CMU, HPND-sell-variant, a Khronos `LicenseRef`) unless the Craft standard is first amended. G3 stays open until the Windows checks and the F12/L5 review below are done.
    - **Linux x86_64:** done for the approved locked configuration: the graph and binary checks were repeated on `4b765ef` (F14). XWayland remains untested.
-   - **Windows x86_64:** the 123-package graph of `4b765ef` has no `glutin_egl_sys`, and the code compiles for the target (F14). Only graph, compile and licence evidence exists. Build and test the locked WGL configuration natively, inspect the resulting binary and linked material for G2 and G3, then verify startup, rendering, keyboard operation, AccessKit and screen-reader behaviour under G7.
+   - **Windows x86_64:** the 123-package graph of `4b765ef` has no `glutin_egl_sys`, and the code compiles for the target (F14). The maintainer built and ran `6861f67` on Windows 11 (F15). Still to do: run the tests natively, and inspect the binary and the libraries it loads for G2 and G3.
    - **Both targets:** review generated material and build-time registry inputs (F12, L5). A clean graph or a successful runtime check alone cannot close the licence findings.
 4. **G4 – Option D route (met):** a maintainer chooses one of the three routes for option D and records it in issue #10. The maintainer chose route 2 on 2026-12-13 ([decision](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072)); PR #12 implements it from `4b765ef`.
 5. **G5 – Post-merge licence check (met):** run `cargo deny check` with the merged root policy for Windows, Linux and macOS against the prototype lockfile, and record the results in the prototype PR. Once R-003 CI exists, it runs this check. Recorded in PR #12 for `4b765ef`: exit 0 for all four targets, locally and in CI ([run](https://github.com/rtravel604-art/Nodecraft/actions/runs/49089135257)).
 6. **G6 – macOS:** answer L3 and L4 before macOS is listed as supported, and in any case before distribution.
-7. **G7 – Native verification:** verify native startup, rendering, keyboard operation and the AccessKit tree on Windows, and test with a screen reader. Linux evidence does not establish Windows or macOS behaviour.
+7. **G7 – Native verification (met on Windows 11, by maintainer report):** verify native startup, rendering, keyboard operation and the AccessKit tree on Windows, and test with a screen reader. Linux evidence does not establish Windows or macOS behaviour. F15 records the maintainer's run of `6861f67`: startup, rendering, keyboard operation, the AccessKit tree (inspected with a tree tool) and Narrator worked. No other screen reader was tried, and no written record of what Narrator said was kept.
 8. **G8 – Release review:** complete legal review before any binary release (AGENTS.md 2.8).
 9. **G9 – Tracking:** R-002, R-003, R-009 and F-001 stay open, and the prototype stays experimental (issue #9).
 10. **G10 – Toolkit accessibility gaps (F13):** before production UI depends on this toolkit, either the gaps are fixed upstream or the workaround is kept, covered by tests and re-checked at every egui or egui_dock upgrade. The tab-strip focus stop needs an upstream fix, or a recorded decision to accept it. Contacting upstream needs maintainer approval.
