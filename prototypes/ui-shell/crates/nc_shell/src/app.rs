@@ -17,6 +17,7 @@ use crate::style::{self, c};
 #[derive(Clone, Debug)]
 pub enum Intent {
     Scene(SceneCommand),
+    Pick(usize, std::collections::BTreeSet<nc_ui_model::selection::Target>),
     Undo,
     Redo,
     NewLayer,
@@ -32,6 +33,14 @@ pub enum Intent {
     MovePanel(PanelId, DockEdge),
     /// Put the first panel into the group holding the second.
     StackPanel(PanelId, PanelId),
+}
+impl Intent {
+    fn interrupts_select_drag(&self) -> bool {
+        !matches!(
+            self,
+            Self::Pick(..) | Self::Status(_) | Self::Scene(SceneCommand::TransformSelection { .. })
+        )
+    }
 }
 
 /// Command-line options (used for demos and screenshots).
@@ -154,7 +163,12 @@ impl TabViewer for Viewer<'_> {
             PanelId::MainToolbar => crate::toolbars::main_toolbar(ui, &mut self.ctx),
             PanelId::Tools => crate::toolbars::tool_strip(ui, &mut self.ctx),
             PanelId::Canvas => crate::canvas::ui(ui, &mut self.ctx),
-            PanelId::ToolProps => crate::tool_props::ui(ui, &mut self.ctx),
+            PanelId::ToolProps => {
+                crate::tool_props::ui(ui, &mut self.ctx);
+                if self.ctx.tools.active == ToolId::Select {
+                    crate::select::stroke_list(ui, &mut self.ctx);
+                }
+            }
             PanelId::Layers => crate::layers::ui(ui, &mut self.ctx),
             PanelId::Timeline => crate::timeline::ui(ui, &mut self.ctx),
             other => {
@@ -258,8 +272,23 @@ impl ShellApp {
 
     fn handle(&mut self, intent: Intent) {
         let prev_index = self.active_index();
+        if intent.interrupts_select_drag() {
+            self.canvas.gesture = None;
+        }
         match intent {
+            Intent::Pick(frame, targets) => {
+                if self.tools.active == ToolId::Select && frame == self.transport.frame {
+                    self.scene.select(frame, targets);
+                    self.status = Msg::StatusReady;
+                }
+            }
             Intent::Scene(cmd) => {
+                if let SceneCommand::TransformSelection { frame, .. } = &cmd
+                    && (*frame != self.transport.frame || self.tools.active != ToolId::Select || self.transport.playing)
+                {
+                    return;
+                }
+
                 let r = self.scene.apply(cmd);
                 self.report(r, Msg::StatusReady);
             }
@@ -346,8 +375,21 @@ impl ShellApp {
                 };
             }
         }
+        self.reconcile_select();
         self.rows.reconcile(&self.scene, prev_index);
         self.transport.reconcile_selection(&self.scene);
+    }
+
+    fn reconcile_select(&mut self) {
+        if self.tools.active != ToolId::Select
+            || self.transport.playing
+            || self.scene.selection().is_some_and(|s| s.frame != self.transport.frame)
+        {
+            self.canvas.gesture = None;
+            if self.scene.selection().is_some() {
+                self.scene.select(self.transport.frame, Default::default());
+            }
+        }
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context, intents: &mut Vec<Intent>) {
@@ -593,7 +635,9 @@ impl ShellApp {
         let col = &self.theme.colors;
         ui.horizontal(|ui| {
             let status = self.t(self.status);
-            ui.label(status);
+            let feedback = ui.label(status);
+            ui.ctx()
+                .accesskit_node_builder(feedback.id, |node| node.set_live(egui::accesskit::Live::Polite));
             ui.separator();
             ui.label(format!(
                 "{} {} / {}",
@@ -681,6 +725,20 @@ impl ShellApp {
         }
         let mut intents = Vec::new();
         self.shortcuts(&ctx, &mut intents);
+        self.reconcile_select();
+        if !ctx.input(|i| i.focused) || !intents.is_empty() {
+            self.canvas.gesture = None;
+        }
+        if self.tools.active == ToolId::Select
+            && !self.about_open
+            && self.save_dialog.is_none()
+            && self.renaming.is_none()
+            && !ctx.text_edit_focused()
+            && ctx.input(|i| i.key_pressed(Key::Escape))
+            && self.canvas.gesture.take().is_none()
+        {
+            self.scene.select(self.transport.frame, Default::default());
+        }
 
         let col = self.theme.colors;
         let bar = egui::Frame::new().fill(c(col.bg_app)).inner_margin(egui::Margin::symmetric(6, 3));
@@ -745,6 +803,10 @@ impl ShellApp {
         self.rows.end_frame();
 
         self.dialogs(&ctx);
+        if intents.iter().any(Intent::interrupts_select_drag) {
+            self.canvas.gesture = None;
+            intents.retain(|intent| !matches!(intent, Intent::Pick(..) | Intent::Scene(SceneCommand::TransformSelection { .. })));
+        }
         for intent in intents {
             self.handle(intent);
         }
@@ -1279,6 +1341,460 @@ mod tests {
         app.handle(Intent::Scene(SceneCommand::SetVisible(ground, true)));
         drag(&ctx, &mut app, from, to);
         assert!(strokes(&app) < before, "the gesture must reach the stroke");
+    }
+
+    #[test]
+    fn selection_drag_history_and_reselection_under_rotated_view() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let center = canvas_rect(&mut app, &ctx).center();
+        app.canvas.rotation = 0.22;
+        app.canvas.pan = egui::vec2(15., -10.);
+        app.canvas.zoom = 0.32;
+        app.tools.activate(ToolId::Select);
+        app.tools.settings.select.mode = nc_ui_model::tools::SelectionMode::Rectangle;
+        let sun = app.canvas.to_screen(center, [620., -300.]);
+        let edge = app.canvas.to_screen(center, [690., -300.]);
+        click(&ctx, &mut app, edge);
+        let pose = |app: &ShellApp| app.scene.selection().expect("sun selected").pose;
+        assert_eq!(pose(&app).center, [620., -300.]);
+        assert!(!app.scene.can_undo());
+        let delta = egui::vec2(-45., 30.);
+        drag(&ctx, &mut app, sun, sun + delta);
+        let moved = pose(&app);
+        assert!(app.canvas.to_screen(center, moved.center).distance(sun + delta) < 0.1);
+        app.handle(Intent::Undo);
+        assert!(!app.scene.can_undo());
+        assert_eq!(pose(&app).center, [620., -300.]);
+        app.handle(Intent::Redo);
+        assert_eq!(pose(&app), moved);
+        let mut rotated = moved;
+        rotated.degrees = 90.;
+        rotated.percent = [140., 110.];
+        app.handle(Intent::Scene(app.scene.transform_selection(rotated).expect("selection")));
+        press(&ctx, &mut app, Key::Escape);
+        assert!(app.scene.selection().is_none());
+        let p = app.canvas.to_screen(center, rotated.map([70., 0.]));
+        click(&ctx, &mut app, p);
+        assert_eq!(pose(&app).degrees, 0.);
+        assert_eq!(pose(&app).percent, [100.; 2]);
+        click(&ctx, &mut app, center);
+        assert!(app.scene.selection().is_none());
+    }
+
+    #[test]
+    fn escape_dismisses_about_before_clearing_the_selection() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Select);
+        let center = canvas_rect(&mut app, &ctx).center();
+        let edge = app.canvas.to_screen(center, [690., -300.]);
+        click(&ctx, &mut app, edge);
+        let mut pose = app.scene.selection().expect("stroke selected").pose;
+        pose.degrees = 35.;
+        app.handle(Intent::Scene(app.scene.transform_selection(pose).expect("transform")));
+        let selection = app.scene.selection().cloned().expect("transformed selection");
+
+        app.about_open = true;
+        frame(&ctx, &mut app, input());
+        press(&ctx, &mut app, Key::Escape);
+        assert!(!app.about_open);
+        assert_eq!(app.scene.selection(), Some(&selection));
+
+        press(&ctx, &mut app, Key::Escape);
+        assert!(app.scene.selection().is_none());
+    }
+
+    #[test]
+    fn rectangle_selects_on_release_and_escape_cancels_preview() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        let center = canvas_rect(&mut app, &ctx).center();
+        app.tools.activate(ToolId::Select);
+        app.tools.settings.select.mode = nc_ui_model::tools::SelectionMode::Rectangle;
+        let p = app.canvas.to_screen(center, [620., -300.]);
+        let pad = egui::Vec2::splat(app.canvas.zoom * 90.);
+        drag(&ctx, &mut app, p - pad, p + pad);
+        let before = app.scene.selection().expect("rectangle includes sun").clone();
+        let mut send = |events| {
+            let _ = frame(&ctx, &mut app, egui::RawInput { events, ..input() });
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: Modifiers::NONE,
+        };
+        send(vec![egui::Event::PointerMoved(p), button(p, true)]);
+        send(vec![egui::Event::PointerMoved(center)]);
+        send(vec![key(Key::Escape, true)]);
+        send(vec![button(center, false)]);
+        assert_eq!(app.scene.selection(), Some(&before));
+        assert!(!app.scene.can_undo());
+    }
+
+    #[test]
+    fn select_preview_cancels_across_native_input_and_editing_context_changes() {
+        for case in ["focus", "capture", "resize", "workspace", "tool", "frame", "eligibility"] {
+            let ctx = ctx_with_fonts();
+            let mut app = ShellApp::new(&ctx, options());
+            let center = canvas_rect(&mut app, &ctx).center();
+            app.tools.activate(ToolId::Select);
+            app.tools.settings.select.mode = nc_ui_model::tools::SelectionMode::Rectangle;
+            let at = app.canvas.to_screen(center, [690., -300.]);
+            click(&ctx, &mut app, at);
+            let pivot = app.canvas.to_screen(center, [620., -300.]);
+            let moved = pivot + egui::vec2(30., 24.);
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Modifiers::NONE,
+            };
+            let current = |app: &mut ShellApp, events| frame(&ctx, app, egui::RawInput { events, ..input() });
+            let _ = current(&mut app, vec![egui::Event::PointerMoved(pivot), button(pivot, true)]);
+            let _ = current(&mut app, vec![egui::Event::PointerMoved(moved)]);
+            assert!(
+                app.canvas.gesture.as_ref().and_then(crate::select::Gesture::preview).is_some(),
+                "{case}"
+            );
+            let mut raw = input();
+            match case {
+                "focus" => raw.focused = false,
+                "capture" => raw.events.push(egui::Event::PointerGone),
+                "resize" => raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1040., 740.))),
+                "workspace" => {
+                    let slot = app
+                        .workspace_list()
+                        .into_iter()
+                        .map(|(slot, _)| slot)
+                        .find(|slot| *slot != app.workspaces.current)
+                        .expect("other workspace");
+                    let before = app.scene.selection().cloned();
+                    app.handle(Intent::SwitchWorkspace(slot));
+                    assert_eq!(app.scene.selection(), before.as_ref());
+                }
+                "tool" => app.handle(Intent::SetTool(ToolId::Pencil)),
+                "frame" => app.transport.frame += 1,
+                "eligibility" => {
+                    let layer = app.scene.selection().expect("group").targets().next().expect("target").0;
+                    app.handle(Intent::Scene(SceneCommand::SetLocked(layer, true)));
+                    assert!(app.scene.selection().is_none());
+                }
+                _ => unreachable!(),
+            }
+            let after_context_change = app.scene.layers().to_vec();
+            let history = app.scene.can_undo();
+            let _ = frame(&ctx, &mut app, raw);
+            assert!(app.canvas.gesture.is_none(), "{case}");
+            let _ = current(&mut app, vec![button(moved, false)]);
+            assert_eq!(app.scene.layers(), after_context_change, "{case}");
+            assert_eq!(app.scene.can_undo(), history, "{case}");
+        }
+    }
+
+    #[test]
+    fn select_fields_expose_editability_and_accept_keyboard_commits() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Select);
+        app.tools.settings.select.mode = nc_ui_model::tools::SelectionMode::Rectangle;
+        let center = canvas_rect(&mut app, &ctx).center();
+        let fields = |app: &mut ShellApp| {
+            let tree = frame(&ctx, app, input()).platform_output.accesskit_update.expect("tree");
+            tree.nodes
+                .iter()
+                .filter(|(_, n)| n.role() == egui::Role::TextInput)
+                .map(|(_, n)| (accessible_name(&tree, n), n.is_disabled(), n.bounds().expect("bounds")))
+                .collect::<Vec<_>>()
+        };
+        assert!(fields(&mut app).iter().all(|(_, disabled, _)| *disabled));
+        let p = app.canvas.to_screen(center, [690., -300.]);
+        click(&ctx, &mut app, p);
+        for (name, value) in [
+            ("Position X", "40"),
+            ("Position Y", "80"),
+            ("Rotation", "45"),
+            ("Scale X", "125"),
+            ("Scale Y", "150"),
+            ("Scale Y", "NaN"),
+        ] {
+            let (_, disabled, b) = fields(&mut app)
+                .into_iter()
+                .find(|(label, _, _)| label.starts_with(name))
+                .expect("named field");
+            assert!(!disabled);
+            click(&ctx, &mut app, egui::pos2(b.x0.midpoint(b.x1) as f32, b.y0.midpoint(b.y1) as f32));
+            assert!(ctx.text_edit_focused());
+            let mut select = key(Key::A, true);
+            if let egui::Event::Key { modifiers, .. } = &mut select {
+                *modifiers = Modifiers::COMMAND;
+            }
+            let _ = frame(
+                &ctx,
+                &mut app,
+                egui::RawInput {
+                    events: vec![select, egui::Event::Text(value.into())],
+                    ..input()
+                },
+            );
+            if name == "Scale X" {
+                press(&ctx, &mut app, Key::Tab);
+                let tree = frame(&ctx, &mut app, input()).platform_output.accesskit_update.expect("tree");
+                let focused = tree.nodes.iter().find(|(id, _)| *id == tree.focus).expect("focused field");
+                assert!(accessible_name(&tree, &focused.1).starts_with("Scale Y"));
+                assert_eq!(
+                    focused.1.value(),
+                    Some(value),
+                    "locked scale must follow X even on the frame Y gains focus"
+                );
+            } else {
+                press(&ctx, &mut app, Key::Enter);
+            }
+        }
+        let pose = app.scene.selection().expect("selected").pose;
+        assert_eq!(pose.center, [40., 80.]);
+        assert_eq!(pose.degrees, 45.);
+        assert_eq!(pose.percent, [150.; 2]);
+        assert_eq!(app.status, Msg::InvalidTransform);
+        app.handle(Intent::Undo);
+        assert_eq!(app.scene.selection().expect("selected").pose.percent, [125.; 2]);
+    }
+
+    #[test]
+    fn select_paints_only_the_hovered_or_dragged_resize_handle() {
+        use egui::{CursorIcon, Event, Pos2, Shape, Vec2, vec2};
+        use nc_ui_model::tools::SelectionMode;
+
+        for (mode, zoom, angle) in [
+            (SelectionMode::Lasso, 0.38, 0.0),
+            (SelectionMode::PolygonalLasso, 0.05, 0.53),
+            (SelectionMode::Rectangle, 0.78, -0.81),
+        ] {
+            let ctx = ctx_with_fonts();
+            let mut app = ShellApp::new(&ctx, options());
+            app.tools.activate(ToolId::Select);
+            let rect = canvas_rect(&mut app, &ctx);
+            let center = rect.center();
+            let edge = app.canvas.to_screen(center, [690., -300.]);
+            click(&ctx, &mut app, edge);
+            let pose = app.scene.selection().expect("selected stroke").pose;
+            let radius = app.theme.sizes.space_3;
+            let paper = crate::style::c(app.theme.colors.bg_panel);
+            let ink = crate::style::c(app.theme.colors.text);
+            let (low, high) = app.scene.selection().expect("selected stroke").ink_bounds(pose, 1. / zoom);
+            let low = Vec2::from(low);
+            let high = Vec2::from(high);
+            let half = ((high - low) * (zoom * 0.5)).max(Vec2::splat(2.5 * radius));
+            let rotate = egui::emath::Rot2::from_angle(angle);
+            app.tools.settings.select.mode = mode;
+            app.canvas.zoom = zoom;
+            app.canvas.rotation = angle;
+            app.canvas.pan = -(rotate * (Vec2::from(pose.center) * zoom));
+            let box_center = center + rotate * ((low + high) * (0.5 * zoom));
+
+            let send = |app: &mut ShellApp, events| {
+                let output = frame(&ctx, app, egui::RawInput { events, ..input() });
+                let handles = output
+                    .shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        Shape::Rect(mark)
+                            if mark.fill == paper
+                                && mark.stroke.color == ink
+                                && (mark.rect.size() - Vec2::splat(radius * 1.4)).length() < 0.01 =>
+                        {
+                            Some(mark.rect.center())
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<Pos2>>();
+                (handles, output.platform_output.cursor_icon)
+            };
+            let hover = |app: &mut ShellApp, p| send(app, vec![Event::PointerMoved(p)]);
+            assert!(hover(&mut app, rect.min + vec2(20., 50.)).0.is_empty());
+            assert_eq!(hover(&mut app, box_center), (vec![], CursorIcon::Move));
+            for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.), (-1., 0.), (1., 0.), (0., -1.), (0., 1.)] {
+                let offset = rotate * vec2(x * half.x, y * half.y);
+                let handle = box_center + offset;
+                let outward = (rotate * vec2(x, y)).normalized();
+                for distance in [0.8, 0.9, 1.1, 1.2, 0.9] {
+                    let (marks, cursor) = hover(&mut app, handle + outward * (radius * distance));
+                    if distance < 1. {
+                        assert_eq!(marks.len(), 1, "{mode:?} handle {x},{y} at {distance}");
+                        assert!(marks.iter().all(|mark| mark.distance(handle) < 0.01));
+                        assert!(matches!(
+                            cursor,
+                            CursorIcon::ResizeHorizontal | CursorIcon::ResizeVertical | CursorIcon::ResizeNwSe | CursorIcon::ResizeNeSw
+                        ));
+                    } else {
+                        assert!(marks.is_empty(), "{mode:?} handle {x},{y} at {distance}");
+                    }
+                }
+                if x != 0. && y != 0. {
+                    assert_eq!(
+                        hover(&mut app, handle + rotate * (vec2(x, y) * (2. * radius))),
+                        (vec![], CursorIcon::None)
+                    );
+                }
+            }
+            let start = box_center + rotate * vec2(half.x, 0.);
+            let button = |pos, pressed| Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Modifiers::NONE,
+            };
+            send(&mut app, vec![Event::PointerMoved(start), button(start, true)]);
+            for p in [start + rotate * vec2(24., 0.), box_center, rect.max + vec2(20., 0.)] {
+                assert_eq!(hover(&mut app, p).0.len(), 1, "{mode:?} during resize");
+                assert!(!app.scene.can_undo());
+            }
+            assert!(send(&mut app, vec![Event::PointerGone]).0.is_empty());
+            assert!(app.canvas.gesture.is_none());
+            assert_eq!(app.scene.selection().expect("selection survives cancel").pose, pose);
+            assert!(!app.scene.can_undo());
+        }
+    }
+
+    #[test]
+    fn polygonal_lasso_closes_only_on_a_click_near_the_start_and_selection_has_no_history() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Select);
+        app.tools.settings.select.mode = nc_ui_model::tools::SelectionMode::PolygonalLasso;
+        let center = canvas_rect(&mut app, &ctx).center();
+        let p = app.canvas.to_screen(center, [620., -300.]);
+        let ball = app.canvas.to_screen(center, [-620., 190.]);
+        let button = |pos, pressed, modifiers| egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers,
+        };
+        let send = |app: &mut ShellApp, events, modifiers| {
+            let _ = frame(
+                &ctx,
+                app,
+                egui::RawInput {
+                    events: std::iter::once(egui::Event::ModifiersChanged(modifiers)).chain(events).collect(),
+                    ..input()
+                },
+            );
+        };
+        let pad = egui::Vec2::splat(app.canvas.zoom * 100.);
+        let start = p - egui::vec2(0., 2. * pad.y);
+        assert!(app.canvas.gesture.is_none(), "activating Lasso must not start a box");
+        let next = p + egui::vec2(2. * pad.x, 1.3 * pad.y);
+        click(&ctx, &mut app, start);
+        click(&ctx, &mut app, next);
+        click(&ctx, &mut app, start);
+        assert!(app.scene.selection().is_none(), "two points enclose no artwork");
+        assert!(app.canvas.gesture.is_none());
+
+        for q in [start, next, p + egui::vec2(-2. * pad.x, 1.3 * pad.y)] {
+            click(&ctx, &mut app, q);
+            assert!(app.canvas.gesture.is_some());
+            assert!(app.scene.selection().is_none());
+        }
+        send(&mut app, vec![egui::Event::PointerMoved(start)], Modifiers::NONE);
+        assert!(app.scene.selection().is_none(), "hovering the start must not close the path");
+        click(&ctx, &mut app, start + egui::vec2(2., 1.));
+        assert_eq!(app.scene.selection().expect("lasso").targets().count(), 1);
+        assert!(app.canvas.gesture.is_none());
+        let before = app.scene.selection().cloned();
+        click(&ctx, &mut app, start);
+        press(&ctx, &mut app, Key::Escape);
+        assert_eq!(app.scene.selection(), before.as_ref());
+        assert!(app.canvas.gesture.is_none());
+        app.tools.settings.select.mode = nc_ui_model::tools::SelectionMode::Rectangle;
+        for (mods, n) in [(Modifiers::SHIFT, 2), (Modifiers::CTRL, 1)] {
+            send(&mut app, vec![egui::Event::PointerMoved(ball), button(ball, true, mods)], mods);
+            send(&mut app, vec![button(ball, false, mods)], mods);
+            assert_eq!(app.scene.selection().expect("modified pick").targets().count(), n);
+        }
+        send(&mut app, vec![], Modifiers::NONE);
+        assert!(!app.scene.can_undo());
+        let _ = tab_to(&mut app, &ctx, Msg::FlipHorizontal.text(Lang::En));
+        press(&ctx, &mut app, Key::Space);
+        assert_eq!(app.scene.selection().expect("flip").pose.flipped, [true, false]);
+        let _ = tab_to(&mut app, &ctx, Msg::FlipVertical.text(Lang::En));
+        press(&ctx, &mut app, Key::Space);
+        assert_eq!(app.scene.selection().expect("flip").pose.flipped, [true, true]);
+    }
+
+    #[test]
+    fn freehand_lasso_traces_a_region_and_selects_only_on_release() {
+        use nc_ui_model::tools::SelectionMode;
+
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Select);
+        assert_eq!(app.tools.settings.select.mode, SelectionMode::Lasso);
+        let center = canvas_rect(&mut app, &ctx).center();
+        let sun = app.canvas.to_screen(center, [620., -300.]);
+        let edge = app.canvas.to_screen(center, [690., -300.]);
+        click(&ctx, &mut app, edge);
+        let picked = app.scene.selection().expect("single click picks a stroke").clone();
+        press(&ctx, &mut app, Key::Escape);
+        assert!(app.scene.selection().is_none());
+
+        let r = app.canvas.zoom * 100.;
+        let points = [
+            sun + egui::vec2(0., -2. * r),
+            sun + egui::vec2(2. * r, 1.3 * r),
+            sun + egui::vec2(-2. * r, 1.3 * r),
+        ];
+        let [first, _, last] = points;
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: Modifiers::NONE,
+        };
+        let send = |app: &mut ShellApp, events| {
+            frame(&ctx, app, egui::RawInput { events, ..input() });
+        };
+        send(&mut app, vec![egui::Event::PointerMoved(first), button(first, true)]);
+        for p in points.into_iter().skip(1) {
+            send(&mut app, vec![egui::Event::PointerMoved(p)]);
+            assert!(app.scene.selection().is_none());
+        }
+        send(&mut app, vec![button(last, false)]);
+        let traced = app.scene.selection().expect("freehand release selects the enclosed stroke");
+        assert!(traced.targets().eq(picked.targets()));
+        assert_eq!(traced.pose, picked.pose);
+        assert!(app.canvas.gesture.is_none());
+        assert!(!app.scene.can_undo());
+    }
+
+    #[test]
+    fn switching_selection_modes_cancels_the_outline_and_preserves_selection() {
+        use nc_ui_model::tools::SelectionMode;
+
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Select);
+        let center = canvas_rect(&mut app, &ctx).center();
+        let edge = app.canvas.to_screen(center, [690., -300.]);
+        click(&ctx, &mut app, edge);
+        let selection = app.scene.selection().expect("sun selected").clone();
+        for (label, expected) in [
+            (Msg::PolygonalLasso, SelectionMode::PolygonalLasso),
+            (Msg::Rectangle, SelectionMode::Rectangle),
+            (Msg::Lasso, SelectionMode::Lasso),
+        ] {
+            let _ = tab_to(&mut app, &ctx, label.text(Lang::En));
+            press(&ctx, &mut app, Key::Space);
+            assert_eq!(app.tools.settings.select.mode, expected);
+            assert_eq!(app.scene.selection(), Some(&selection));
+            assert!(app.canvas.gesture.is_none());
+            if expected == SelectionMode::PolygonalLasso {
+                click(&ctx, &mut app, center);
+                assert!(app.canvas.gesture.is_some());
+            }
+        }
+        assert!(!app.scene.can_undo());
     }
 
     fn press(ctx: &egui::Context, app: &mut ShellApp, k: Key) {

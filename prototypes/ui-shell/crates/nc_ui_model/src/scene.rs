@@ -6,7 +6,8 @@
 //! undoable, and the UI renders from the resulting state. It is not the
 //! production document model and is never saved.
 
-use std::collections::BTreeMap;
+use crate::selection::{Pose, Selection, Target};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Stable layer identifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -24,6 +25,24 @@ pub struct Stroke {
     pub rgba: [u8; 4],
 }
 
+/// Scene-wide identity, assigned once and never reused after a history branch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StrokeId(u64);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredStroke {
+    pub id: StrokeId,
+    pub stroke: Stroke,
+}
+
+impl std::ops::Deref for StoredStroke {
+    type Target = Stroke;
+
+    fn deref(&self) -> &Stroke {
+        &self.stroke
+    }
+}
+
 /// One vector layer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
@@ -33,7 +52,7 @@ pub struct Layer {
     pub locked: bool,
     /// Drawing exposed at each frame (index 0 = frame 1); `None` = empty.
     pub exposures: Vec<Option<DrawingId>>,
-    pub drawings: BTreeMap<DrawingId, Vec<Stroke>>,
+    pub drawings: BTreeMap<DrawingId, Vec<StoredStroke>>,
 }
 
 impl Layer {
@@ -58,6 +77,13 @@ impl Layer {
 /// Commands the UI may send. Names mirror planned engine command IDs.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SceneCommand {
+    /// transform_selection, using the current selection's local coordinates.
+    TransformSelection {
+        frame: usize,
+        targets: BTreeSet<Target>,
+        reference: u64,
+        pose: Pose,
+    },
     /// `layer.create_vector`: insert above `above` (or at the top).
     CreateVectorLayer { name: String, above: Option<LayerId> },
     /// `layer.delete`
@@ -74,8 +100,12 @@ pub enum SceneCommand {
     SetLocked(LayerId, bool),
     /// `drawing.add_stroke`: creates a drawing if the frame is empty.
     AddStroke { layer: LayerId, frame: usize, stroke: Stroke },
-    /// `drawing.remove_strokes`: indices into the exposed drawing.
-    RemoveStrokes { layer: LayerId, frame: usize, indices: Vec<usize> },
+    /// `drawing.remove_strokes`: remove whole strokes by ID from the exposed drawing.
+    RemoveStrokes {
+        layer: LayerId,
+        frame: usize,
+        ids: BTreeSet<StrokeId>,
+    },
 }
 
 /// Why a command was rejected. The scene is unchanged when this is returned.
@@ -98,6 +128,7 @@ pub struct Outcome {
 
 #[derive(Clone, Debug, PartialEq)]
 struct Snapshot {
+    selection: Option<Selection>,
     layers: Vec<Layer>,
     next_layer: u64,
 }
@@ -105,8 +136,11 @@ struct Snapshot {
 /// The prototype scene with linear undo/redo.
 #[derive(Clone, Debug)]
 pub struct PrototypeScene {
+    selection: Option<Selection>,
     layers: Vec<Layer>,
     next_layer: u64,
+    next_stroke: u64,
+    selection_revision: u64,
     frame_count: usize,
     pub camera_size: [u32; 2],
     undo: Vec<Snapshot>,
@@ -118,8 +152,11 @@ const HISTORY_LIMIT: usize = 200;
 impl PrototypeScene {
     pub fn empty(frame_count: usize) -> Self {
         Self {
+            selection: None,
             layers: Vec::new(),
             next_layer: 1,
+            next_stroke: 1,
+            selection_revision: 0,
             frame_count: frame_count.max(1),
             camera_size: [1920, 1080],
             undo: Vec::new(),
@@ -154,12 +191,14 @@ impl PrototypeScene {
 
     fn snapshot(&self) -> Snapshot {
         Snapshot {
+            selection: self.selection.clone(),
             layers: self.layers.clone(),
             next_layer: self.next_layer,
         }
     }
 
     fn restore(&mut self, s: Snapshot) {
+        self.selection = s.selection;
         self.layers = s.layers;
         self.next_layer = s.next_layer;
     }
@@ -167,8 +206,12 @@ impl PrototypeScene {
     /// Validates and applies a command, recording it for undo.
     pub fn apply(&mut self, cmd: SceneCommand) -> Result<Outcome, SceneError> {
         let before = self.snapshot();
+        let transform = matches!(cmd, SceneCommand::TransformSelection { .. });
         match self.apply_inner(cmd) {
             Ok(out) => {
+                if !transform {
+                    self.retain_selection();
+                }
                 self.undo.push(before);
                 if self.undo.len() > HISTORY_LIMIT {
                     self.undo.remove(0);
@@ -190,7 +233,7 @@ impl PrototypeScene {
             Some(s) => {
                 let now = self.snapshot();
                 self.redo.push(now);
-                self.restore(s);
+                self.restore_history(s);
                 true
             }
             None => false,
@@ -202,7 +245,7 @@ impl PrototypeScene {
             Some(s) => {
                 let now = self.snapshot();
                 self.undo.push(now);
-                self.restore(s);
+                self.restore_history(s);
                 true
             }
             None => false,
@@ -226,8 +269,134 @@ impl PrototypeScene {
         }
     }
 
+    pub fn selection(&self) -> Option<&Selection> {
+        self.selection.as_ref()
+    }
+
+    /// Membership changes are view operations and never consume an undo slot.
+    pub fn select(&mut self, frame: usize, keys: BTreeSet<Target>) {
+        self.selection_revision = self.selection_revision.wrapping_add(1);
+        self.selection = Selection::from_targets(self, frame, keys);
+    }
+
+    pub fn selection_revision(&self) -> u64 {
+        self.selection_revision
+    }
+
+    pub fn transform_selection(&self, pose: Pose) -> Option<SceneCommand> {
+        let selection = self.selection()?;
+        Some(SceneCommand::TransformSelection {
+            frame: selection.frame,
+            targets: selection.targets().collect(),
+            reference: self.selection_revision,
+            pose,
+        })
+    }
+
+    fn retain_selection(&mut self) {
+        if let Some(selection) = self.selection() {
+            let frame = selection.frame;
+            let keys: BTreeSet<_> = selection
+                .targets()
+                .filter(|key| self.eligible_stroke(frame, *key).is_some())
+                .collect();
+            if !selection.targets().eq(keys.iter().copied()) {
+                self.select(frame, keys);
+            }
+        }
+    }
+
+    fn restore_history(&mut self, snapshot: Snapshot) {
+        let current = self.selection.take();
+        let old_points: BTreeMap<_, _> = current
+            .iter()
+            .flat_map(|s| {
+                s.targets()
+                    .filter_map(|key| Some((key, self.eligible_stroke(s.frame, key)?.points.clone())))
+            })
+            .collect();
+        self.restore(snapshot);
+        let historical = self.selection.take();
+        self.selection_revision = self.selection_revision.wrapping_add(1);
+        let Some(current) = current else { return };
+        let frame = current.frame;
+        let keys: BTreeSet<_> = current
+            .targets()
+            .filter(|key| self.eligible_stroke(frame, *key).is_some())
+            .collect();
+        // A saved pose is valid only in the reference in which it was created.
+        self.selection = historical
+            .filter(|s| s.frame == frame && s.reference == current.reference && s.targets().eq(keys.iter().copied()))
+            .or_else(|| {
+                (current.targets().eq(keys.iter().copied())
+                    && keys.iter().all(|key| {
+                        self.eligible_stroke(frame, *key)
+                            .is_some_and(|s| old_points.get(key) == Some(&s.points))
+                    }))
+                .then_some(current)
+            })
+            .or_else(|| Selection::from_targets(self, frame, keys));
+    }
+
+    pub(crate) fn eligible_stroke(&self, frame: usize, Target(layer, drawing, id): Target) -> Option<&StoredStroke> {
+        let layer = self.layer(layer)?;
+        if !layer.visible || layer.locked || layer.drawing_at(frame) != Some(drawing) {
+            return None;
+        }
+        layer.drawings.get(&drawing)?.iter().find(|s| s.id == id && s.rgba[3] != 0)
+    }
+
+    fn store_stroke(&mut self, stroke: Stroke) -> Result<StoredStroke, SceneError> {
+        let id = StrokeId(self.next_stroke);
+        self.next_stroke = self.next_stroke.checked_add(1).ok_or(SceneError::InvalidStroke)?;
+        Ok(StoredStroke { id, stroke })
+    }
+
+    fn transform(&mut self, frame: usize, targets: BTreeSet<Target>, reference: u64, pose: Pose) -> Result<Outcome, SceneError> {
+        let selection = self
+            .selection
+            .as_ref()
+            .filter(|s| s.frame == frame && reference == self.selection_revision && s.targets().eq(targets.iter().copied()))
+            .ok_or(SceneError::NothingToChange)?;
+        if !pose.valid() {
+            return Err(SceneError::InvalidStroke);
+        }
+        if selection.pose == pose {
+            return Err(SceneError::NothingToChange);
+        }
+        let mut edits = Vec::with_capacity(targets.len());
+        for target in targets {
+            let stroke = self.eligible_stroke(frame, target).ok_or(SceneError::NothingToChange)?;
+            let points: Vec<_> = selection.preview(target, pose).ok_or(SceneError::NothingToChange)?.collect();
+            if points.len() != stroke.points.len() || points.iter().flatten().any(|x| !x.is_finite()) {
+                return Err(SceneError::InvalidStroke);
+            }
+            edits.push((target, points));
+        }
+        for (Target(layer, drawing, id), points) in edits {
+            let stroke = self
+                .layer_mut(layer)?
+                .drawings
+                .get_mut(&drawing)
+                .and_then(|v| v.iter_mut().find(|s| s.id == id))
+                .ok_or(SceneError::NothingToChange)?;
+            stroke.stroke.points = points;
+        }
+        if let Some(s) = &mut self.selection {
+            s.pose = pose;
+        }
+        self.selection_revision = self.selection_revision.wrapping_add(1);
+        Ok(Outcome::default())
+    }
+
     fn apply_inner(&mut self, cmd: SceneCommand) -> Result<Outcome, SceneError> {
         match cmd {
+            SceneCommand::TransformSelection {
+                frame,
+                targets,
+                reference,
+                pose,
+            } => self.transform(frame, targets, reference, pose),
             SceneCommand::CreateVectorLayer { name, above } => {
                 let name = valid_name(&name)?;
                 let at = match above {
@@ -265,6 +434,9 @@ impl PrototypeScene {
                 copy.locked = source.locked;
                 copy.exposures = source.exposures;
                 copy.drawings = source.drawings;
+                for stroke in copy.drawings.values_mut().flatten() {
+                    *stroke = self.store_stroke(stroke.stroke.clone())?;
+                }
                 let new_id = copy.id;
                 self.layers.insert(at, copy);
                 Ok(Outcome { created: Some(new_id) })
@@ -302,14 +474,14 @@ impl PrototypeScene {
             }
             SceneCommand::AddStroke { layer, frame, stroke } => {
                 let frame_count = self.frame_count;
-                let l = self.layer_mut(layer)?;
+                let l = self.layer(layer).ok_or(SceneError::UnknownLayer)?;
                 if l.locked {
                     return Err(SceneError::LayerLocked);
                 }
                 if frame >= frame_count {
                     return Err(SceneError::FrameOutOfRange);
                 }
-                if stroke.points.len() < 2 {
+                if stroke.points.is_empty() {
                     return Err(SceneError::NothingToChange);
                 }
                 if !stroke.width.is_finite()
@@ -318,6 +490,8 @@ impl PrototypeScene {
                 {
                     return Err(SceneError::InvalidStroke);
                 }
+                let stroke = self.store_stroke(stroke)?;
+                let l = self.layer_mut(layer)?;
                 let drawing = match l.drawing_at(frame) {
                     Some(d) => d,
                     None => {
@@ -331,7 +505,7 @@ impl PrototypeScene {
                 l.drawings.entry(drawing).or_default().push(stroke);
                 Ok(Outcome::default())
             }
-            SceneCommand::RemoveStrokes { layer, frame, mut indices } => {
+            SceneCommand::RemoveStrokes { layer, frame, ids } => {
                 let frame_count = self.frame_count;
                 let l = self.layer_mut(layer)?;
                 if l.locked {
@@ -340,16 +514,15 @@ impl PrototypeScene {
                 if frame >= frame_count {
                     return Err(SceneError::FrameOutOfRange);
                 }
-                let drawing = l.drawing_at(frame).ok_or(SceneError::NothingToChange)?;
-                let strokes = l.drawings.get_mut(&drawing).ok_or(SceneError::NothingToChange)?;
-                indices.sort_unstable();
-                indices.dedup();
-                if indices.is_empty() || indices.iter().any(|&i| i >= strokes.len()) {
+                if !l.visible {
                     return Err(SceneError::NothingToChange);
                 }
-                for i in indices.into_iter().rev() {
-                    strokes.remove(i);
+                let drawing = l.drawing_at(frame).ok_or(SceneError::NothingToChange)?;
+                let strokes = l.drawings.get_mut(&drawing).ok_or(SceneError::NothingToChange)?;
+                if ids.is_empty() || strokes.iter().filter(|s| ids.contains(&s.id)).count() != ids.len() {
+                    return Err(SceneError::NothingToChange);
                 }
+                strokes.retain(|s| !ids.contains(&s.id));
                 Ok(Outcome::default())
             }
         }
@@ -363,6 +536,9 @@ impl PrototypeScene {
 
     /// Sets exposures directly. Only for building demonstration data.
     pub fn demo_expose(&mut self, layer: LayerId, frames: std::ops::Range<usize>, drawing: DrawingId, strokes: Vec<Stroke>) {
+        let Ok(strokes) = strokes.into_iter().map(|s| self.store_stroke(s)).collect::<Result<Vec<_>, _>>() else {
+            return;
+        };
         if let Ok(l) = self.layer_mut(layer) {
             for f in frames {
                 if let Some(cell) = l.exposures.get_mut(f) {
@@ -371,6 +547,7 @@ impl PrototypeScene {
             }
             l.drawings.insert(drawing, strokes);
         }
+        self.retain_selection();
     }
 }
 
@@ -396,23 +573,187 @@ pub fn distance_to_segment(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     ((p[0] - cx).powi(2) + (p[1] - cy).powi(2)).sqrt()
 }
 
-/// Indices of strokes within `radius` of `p` (plus half their width).
-pub fn strokes_hit(strokes: &[Stroke], p: [f32; 2], radius: f32) -> Vec<usize> {
-    strokes
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| {
-            s.points
-                .windows(2)
-                .any(|w| matches!(w, [a, b] if distance_to_segment(p, *a, *b) <= radius + s.width * 0.5))
-        })
-        .map(|(i, _)| i)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn erasing_and_branching_history_cannot_retarget_a_stale_transform() {
+        use crate::selection::eligible;
+        let (mut scene, layers) = scene_with(&["Ink"]);
+        let layer = *layers.first().expect("layer");
+        let stroke = Stroke {
+            points: vec![[0., 0.], [5., 0.]],
+            width: 2.,
+            rgba: [255; 4],
+        };
+        let add = SceneCommand::AddStroke { layer, frame: 0, stroke };
+        scene.apply(add.clone()).expect("first stroke");
+        let old = eligible(&scene, 0).next().expect("first target").0;
+        scene.apply(add.clone()).expect("second stroke");
+        let second = eligible(&scene, 0).next().expect("second target").0;
+        scene.select(0, BTreeSet::from([old, second]));
+        let stale = scene
+            .transform_selection(Pose {
+                center: [40., 10.],
+                ..Pose::default()
+            })
+            .expect("command");
+        scene
+            .apply(SceneCommand::RemoveStrokes {
+                layer,
+                frame: 0,
+                ids: BTreeSet::from([old.2]),
+            })
+            .expect("erase");
+        assert_eq!(scene.selection().expect("survivor").targets().collect::<Vec<_>>(), [second]);
+        let erased = scene.snapshot();
+        assert!(scene.apply(stale.clone()).is_err());
+        assert_eq!(scene.snapshot(), erased);
+        assert!(scene.undo());
+        assert_eq!(scene.selection().expect("survivor").targets().collect::<Vec<_>>(), [second]);
+        assert!(scene.redo());
+        assert!(scene.undo());
+        assert!(scene.undo());
+        scene.apply(add).expect("branch insertion");
+        let replacement = eligible(&scene, 0).next().expect("new target").0;
+        assert_ne!(replacement, second);
+        let replacement_state = scene.snapshot();
+        assert!(scene.apply(stale).is_err());
+        assert_eq!(scene.snapshot(), replacement_state);
+    }
+
+    #[test]
+    fn selection_retains_survivors_and_history_restores_wrapped_pose_only_for_its_reference() {
+        use crate::selection::{eligible, normalize_rotation};
+        let (mut scene, layers) = scene_with(&["Front", "Back"]);
+        for &layer in &layers {
+            scene
+                .apply(SceneCommand::AddStroke {
+                    layer,
+                    frame: 0,
+                    stroke: Stroke {
+                        points: vec![[0., 0.], [4., 1.]],
+                        width: 2.,
+                        rgba: [255; 4],
+                    },
+                })
+                .expect("ink");
+        }
+        scene.clear_history();
+        let keys: BTreeSet<_> = eligible(&scene, 0).map(|(key, _)| key).collect();
+        scene.select(0, keys.clone());
+        assert!(!scene.can_undo());
+        let front = *layers.first().expect("front");
+        scene.apply(SceneCommand::RenameLayer(front, "Renamed".into())).expect("rename");
+        assert!(scene.selection().expect("kept").targets().eq(keys.iter().copied()));
+        let mut pose = scene.selection().expect("kept").pose;
+        for (input, displayed) in [(-1., 359.), (361., 1.)] {
+            pose.degrees = normalize_rotation(input);
+            scene.apply(scene.transform_selection(pose).expect("command")).expect("rotation");
+            assert_eq!(scene.selection().expect("selected").pose.degrees, displayed);
+        }
+        assert!(scene.undo());
+        assert_eq!(scene.selection().expect("selected").pose.degrees, 359.);
+        assert!(scene.redo());
+        assert_eq!(scene.selection().expect("selected").pose.degrees, 1.);
+        scene.apply(SceneCommand::SetLocked(front, true)).expect("lock");
+        let surviving = scene.selection().expect("back").targets().collect::<Vec<_>>();
+        assert_eq!(surviving.len(), 1);
+        assert!(scene.undo());
+        assert!(scene.selection().expect("back").targets().eq(surviving));
+        scene.select(0, BTreeSet::new());
+        assert!(scene.undo());
+        assert!(scene.selection().is_none(), "undo must not reselect cleared strokes");
+    }
+
+    #[test]
+    fn multi_layer_selection_is_atomic_and_preserves_held_drawings() {
+        use crate::selection::{eligible, pick};
+        let (mut scene, ids) = scene_with(&["front", "back"]);
+        let stroke = Stroke {
+            points: vec![[-10., -5.], [10., 5.]],
+            width: 3.,
+            rgba: [11, 33, 55, 110],
+        };
+        for &id in &ids {
+            scene.demo_expose(id, 0..2, DrawingId(1), vec![stroke.clone(), stroke.clone()]);
+            scene.demo_expose(id, 2..3, DrawingId(2), vec![stroke.clone()]);
+        }
+        let front = *ids.first().expect("layer");
+        let top = |id| {
+            scene
+                .layer(id)
+                .and_then(|l| l.drawings.get(&DrawingId(1)))
+                .and_then(|s| s.last())
+                .expect("top stroke")
+                .id
+        };
+        let selected: BTreeSet<_> = ids.iter().copied().map(|id| Target(id, DrawingId(1), top(id))).collect();
+        assert_eq!(pick(&scene, 0, [0.; 2], 1.), Some(Target(front, DrawingId(1), top(front))));
+        for cmd in [SceneCommand::SetVisible(front, false), SceneCommand::SetLocked(front, true)] {
+            scene.apply(cmd).expect("change eligibility");
+            assert_ne!(pick(&scene, 0, [0.; 2], 1.).expect("back").0, front);
+            assert!(scene.undo());
+        }
+        scene.clear_history();
+        scene.select(1, selected.clone());
+        let before = scene.snapshot();
+        for pose in [
+            Pose::default(),
+            Pose {
+                percent: [0., 1.],
+                ..Pose::default()
+            },
+            Pose {
+                degrees: f32::NAN,
+                ..Pose::default()
+            },
+            Pose {
+                center: [f32::INFINITY, 0.],
+                ..Pose::default()
+            },
+        ] {
+            assert!(scene.apply(scene.transform_selection(pose).expect("selection command")).is_err());
+            assert_eq!(scene.snapshot(), before);
+            assert!(!scene.can_undo());
+        }
+        let pose = Pose {
+            center: [3., 9.],
+            degrees: 90.,
+            percent: [200., 50.],
+            flipped: [true, false],
+        };
+        let reference = scene.selection_revision();
+        assert!(
+            scene
+                .apply(SceneCommand::TransformSelection {
+                    frame: 2,
+                    targets: selected.clone(),
+                    reference,
+                    pose
+                })
+                .is_err()
+        );
+        scene
+            .apply(scene.transform_selection(pose).expect("selection command"))
+            .expect("group");
+        for (key, s) in eligible(&scene, 0) {
+            if selected.contains(&key) {
+                let &[x, y] = s.points.first().expect("point");
+                assert!((x - 5.5).abs() < 0.001 && (y - 29.).abs() < 0.001);
+                assert_eq!((s.width, s.rgba), (stroke.width, stroke.rgba));
+            } else {
+                assert_eq!(s.stroke, stroke);
+            }
+        }
+        assert!(eligible(&scene, 2).all(|(_, s)| s.stroke == stroke));
+        let after = scene.snapshot();
+        assert!(scene.undo() && !scene.can_undo());
+        assert_eq!(scene.snapshot(), before);
+        assert!(scene.redo());
+        assert_eq!(scene.snapshot(), after);
+    }
 
     fn scene_with(names: &[&str]) -> (PrototypeScene, Vec<LayerId>) {
         let mut s = PrototypeScene::empty(24);
@@ -593,12 +934,12 @@ mod tests {
             SceneCommand::RemoveStrokes {
                 layer: a,
                 frame: 0,
-                indices: vec![usize::MAX],
+                ids: BTreeSet::from([StrokeId(u64::MAX)]),
             },
             SceneCommand::RemoveStrokes {
                 layer: a,
                 frame: usize::MAX,
-                indices: vec![],
+                ids: BTreeSet::new(),
             },
         ];
         let before = s.layers().to_vec();
@@ -643,12 +984,12 @@ mod tests {
 
     #[test]
     fn hit_testing_accounts_for_stroke_width() {
-        let strokes = vec![Stroke {
+        let stroke = Stroke {
             points: vec![[0.0, 0.0], [100.0, 0.0]],
             width: 10.0,
             rgba: [0; 4],
-        }];
-        assert_eq!(strokes_hit(&strokes, [50.0, 6.0], 2.0), vec![0]);
-        assert!(strokes_hit(&strokes, [50.0, 20.0], 2.0).is_empty());
+        };
+        assert!(crate::selection::stroke_hit(&stroke, [50.0, 6.0], 2.0));
+        assert!(!crate::selection::stroke_hit(&stroke, [50.0, 20.0], 2.0));
     }
 }

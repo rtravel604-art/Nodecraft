@@ -88,10 +88,11 @@ The properties panel shows the form for the active tool. Each tool's settings li
 
 | Tool | Setting | Control | Range / values (proposed) |
 |---|---|---|---|
-| Select | Selection mode | Segmented | Lasso, Rectangle |
+| Select | Selection mode | Segmented | Lasso traces on drag, Polygonal Lasso adds points on click, and Rectangle draws a box on drag |
 | | Position X / Y | Numeric inputs | px, document units |
-| | Rotation | Numeric + dial | −360…360° |
+| | Rotation | Numeric input and drag just outside a box corner, indicated by the rotation cursor | Clockwise, [0°, 360°) |
 | | Scale X / Y, lock ratio | Numeric + checkbox | 1…10 000 % |
+| | Flip Horizontal / Flip Vertical | Buttons | About selection centre |
 | Pencil | Stroke size | Slider + numeric | 0.5…200 px |
 | | Colour | Swatch → palette popover | palette entry |
 | | Opacity | Slider + numeric | 0…100 % |
@@ -108,6 +109,10 @@ The properties panel shows the form for the active tool. Each tool's settings li
 | | Handle editing | Dropdown | Linked, Independent |
 
 The Select tool's position, rotation and scale fields show the current selection's values and are disabled with the reason "Nothing selected" when empty; edits become `transform_selection` commands.
+
+All three selection modes show an outline around the painted bounds. Hover inside for the move cursor, at an edge midpoint or corner to reveal one square resize handle and its cursor, or just outside a corner for the rotation cursor. The active resize handle stays visible during its drag.
+
+The [prototype Select contract](../prototypes/ui-shell/README.md#select-on-the-prototype-canvas) defines eligibility, region containment, modifiers and keyboard access. Regions test the full centreline with inclusive boundaries. Transform bounds account for fixed ink width independently of geometry scale. The synthetic scene stores stable stroke IDs, initial local points and one shared pose. The opposite handle position stays fixed during scaling unless Alt is down. Shift and the ratio lock constrain proportions. Numeric scale, rotation and flips keep the pivot fixed. Reselection resets the relative axes and values. A preview changes only the view until release. The scene validates the targets and selection revision before applying a transform. Undo and Redo retain currently selected eligible strokes and restore their numerical pose when the same reference is available. Exposures of one drawing share transformed strokes.
 
 ## 5. Interaction specifications: layers and timeline
 

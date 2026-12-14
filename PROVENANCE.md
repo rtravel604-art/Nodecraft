@@ -57,3 +57,11 @@ The 2026-12-13 remediation (issue #9) used only these public sources:
 - the public pages cited in [docs/feature-names.md](docs/feature-names.md).
 
 No reference application was operated, and no proprietary installation, binary or capture was inspected. The observer and implementer separation in AGENTS.md 2.2 therefore did not arise for this work. Third-party licence texts were copied without changing their wording. Thirteen had only whitespace normalised, as listed in [TEXTS.md](licenses/prototype/TEXTS.md). The defect fixes and regression tests were written for this remediation using synthetic inputs. The authoring history of the earlier commits remains unverified, as stated above.
+
+## Prototype stroke selection, issue #16 — 2026-12-13
+
+The implementation uses [Select tool canvas artwork selection, expanded behavior](https://github.com/rtravel604-art/Nodecraft/issues/16) (accessed 2026-12-13), the maintainer's interaction and F1–F8 review requirements, and the existing synthetic scene at a1cad97. The [prototype contract](prototypes/ui-shell/README.md#select-on-the-prototype-canvas) records the resulting interactive behavior, including frontmost eligible hit order, Shift addition, Ctrl toggling, inclusive centreline containment and stable stroke identity.
+
+Original Rust code implements hit testing, transforms, feedback and tests. No proprietary reference application, installation or capture was used. Naming references are recorded in [feature names](docs/feature-names.md). No third-party code, dependency, font or external fixture was added.
+
+The maintainer approved separate freehand Lasso, Polygonal Lasso and Rectangle modes on 2026-12-13. The three-mode revision retains the approved freehand gesture and the later point-by-point gesture in the same prototype. Public naming references were used to check descriptive usage.
