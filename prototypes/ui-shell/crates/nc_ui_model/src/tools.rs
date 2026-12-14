@@ -89,15 +89,13 @@ pub struct Rgba(pub [u8; 4]);
 pub enum SelectionMode {
     #[default]
     Lasso,
+    PolygonalLasso,
     Rectangle,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SelectSettings {
     pub mode: SelectionMode,
-    pub position: [f32; 2],
-    pub rotation_deg: f32,
-    pub scale_pct: [f32; 2],
     pub lock_ratio: bool,
 }
 
@@ -193,9 +191,6 @@ impl Default for ToolSettings {
         Self {
             select: SelectSettings {
                 mode: SelectionMode::Lasso,
-                position: [0.0, 0.0],
-                rotation_deg: 0.0,
-                scale_pct: [100.0, 100.0],
                 lock_ratio: true,
             },
             pencil: PencilSettings {

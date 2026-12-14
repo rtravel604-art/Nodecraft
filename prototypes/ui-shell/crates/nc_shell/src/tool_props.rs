@@ -68,6 +68,31 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
         ui.label(RichText::new(format!("({})", d.shortcut)).color(c(theme.colors.text_muted)));
     });
     ui.label(RichText::new(d.help.text(lang)).color(c(theme.colors.text_muted)));
+    if ctx.tools.active == ToolId::Select {
+        let mode = &mut ctx.tools.settings.select.mode;
+        let before = *mode;
+        ui.label(t(Msg::SelectionMode));
+        ui.horizontal_wrapped(|ui| {
+            for (value, label) in [
+                (SelectionMode::Lasso, Msg::Lasso),
+                (SelectionMode::PolygonalLasso, Msg::PolygonalLasso),
+                (SelectionMode::Rectangle, Msg::Rectangle),
+            ] {
+                ui.selectable_value(mode, value, t(label));
+            }
+        });
+        if before != *mode {
+            ctx.canvas.gesture = None;
+        }
+        let hint = match mode {
+            SelectionMode::Lasso => Some(Msg::LassoHint),
+            SelectionMode::PolygonalLasso => Some(Msg::PolygonalLassoHint),
+            SelectionMode::Rectangle => None,
+        };
+        if let Some(hint) = hint {
+            ui.add(egui::Label::new(t(hint)).wrap());
+        }
+    }
     ui.separator();
 
     let s = &mut ctx.tools.settings;
@@ -77,61 +102,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
         .show(ui, |ui| {
             match ctx.tools.active {
                 ToolId::Select => {
-                    ui.label(t(Msg::SelectionMode));
-                    segmented(
-                        ui,
-                        &mut s.select.mode,
-                        &[(SelectionMode::Lasso, t(Msg::Lasso)), (SelectionMode::Rectangle, t(Msg::Rectangle))],
-                    );
-                    ui.end_row();
-                    // No selection exists in the prototype, so transform fields are
-                    // disabled and say why instead of pretending to work.
-                    ui.add_enabled_ui(false, |ui| {
-                        ui.label(t(Msg::Position));
-                    });
-                    ui.add_enabled_ui(false, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.add(egui::DragValue::new(&mut s.select.position[0]).prefix("X ").suffix(" px"))
-                                .accessible_name(format!("{} X", t(Msg::Position)));
-                            ui.add(egui::DragValue::new(&mut s.select.position[1]).prefix("Y ").suffix(" px"))
-                                .accessible_name(format!("{} Y", t(Msg::Position)));
-                        })
-                        .response
-                        .on_disabled_hover_text(t(Msg::NothingSelected));
-                    });
-                    ui.end_row();
-                    let rotation = ui.add_enabled_ui(false, |ui| ui.label(t(Msg::Rotation)).id).inner;
-                    ui.add_enabled_ui(false, |ui| {
-                        ui.add(egui::DragValue::new(&mut s.select.rotation_deg).range(-360.0..=360.0).suffix("°"))
-                            .labelled_by(rotation);
-                    });
-                    ui.end_row();
-                    ui.add_enabled_ui(false, |ui| {
-                        ui.label(t(Msg::Scale));
-                    });
-                    ui.add_enabled_ui(false, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::DragValue::new(&mut s.select.scale_pct[0])
-                                    .range(1.0..=10_000.0)
-                                    .prefix("X ")
-                                    .suffix(" %"),
-                            )
-                            .accessible_name(format!("{} X", t(Msg::Scale)));
-                            ui.add(
-                                egui::DragValue::new(&mut s.select.scale_pct[1])
-                                    .range(1.0..=10_000.0)
-                                    .prefix("Y ")
-                                    .suffix(" %"),
-                            )
-                            .accessible_name(format!("{} Y", t(Msg::Scale)));
-                            ui.checkbox(&mut s.select.lock_ratio, t(Msg::LockRatio));
-                        });
-                    });
-                    ui.end_row();
-                    empty_cell(ui);
-                    ui.label(RichText::new(t(Msg::NothingSelected)).italics().color(c(theme.colors.text_muted)));
-                    ui.end_row();
+                    crate::select::properties(ui, ctx.scene, ctx.canvas, &mut s.select, ctx.intents, lang);
                 }
                 ToolId::Pencil => {
                     let l = ui.label(t(Msg::StrokeSize)).id;

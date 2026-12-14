@@ -9,6 +9,7 @@
 
 pub mod i18n;
 pub mod scene;
+pub mod selection;
 pub mod timeline;
 pub mod tools;
 pub mod workspace;

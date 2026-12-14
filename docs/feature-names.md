@@ -50,3 +50,17 @@ USPTO, EUIPO/TMview and WIPO result checks remain unverified. The [USPTO search]
 - **Vendor check:** the vendor's legal notices recorded above list Toon Boom, Harmony and its logo as marks. None of the new labels uses them.
 - **Registry checks:** USPTO, EUIPO/TMview and WIPO searches were **not performed**. This environment's network policy refused connections to those registries (unverified).
 - **Decision:** keep the labels for the experimental shell. This is not trademark clearance.
+
+### 2026-12-13 — Select in the experimental shell, issue #16
+
+The review revision retains these feature names and uses the existing input-error message to describe finite coordinate and rotation inputs. Outstanding name and registry checks still apply.
+
+Keep the existing Select, Lasso, Rectangle, Position X/Y (px), Rotation (°), Scale X/Y (%) and Lock ratio labels. Their accessible names use the same text and units. Selected strokes reports a count. Individual checkbox names combine the layer name with Stroke and its drawing index. The error message describes valid input ranges.
+
+Flip Horizontal and Flip Vertical describe actions. Descriptive uses reviewed on 2026-12-13 include [Microsoft Word, Flip an object](https://support.microsoft.com/en-us/word/rotate-or-flip-a-text-box-shape-wordart-or-picture-in-word), [Adobe Photoshop, Transform options](https://helpx.adobe.com/uk/photoshop/desktop/crop-resize-transform/transform-manipulate-reshape/transformation-options-in-adobe-photoshop.html) and the adverb variants in [LibreOffice Help, Flip](https://help.libreoffice.org/latest/en-GB/text/shared/01/05240000.html). Used as naming evidence only.
+
+No overlap with marks in the vendor notices previously recorded above. A fresh vendor page check was unavailable. [USPTO](https://tmsearch.uspto.gov/), [TMview](https://www.tmdn.org/tmview/) and [WIPO](https://branddb.wipo.int/) did not expose searchable records through the review tool. Registry searches including variants, full vendor symbol checks and independent examples for the count and stroke labels remain unverified. Keep these working labels for prototype review only. No trademark clearance or release decision.
+
+### 2026-12-13 - Polygonal Lasso
+
+The maintainer approved **Lasso** for the freehand gesture and **Polygonal Lasso** for the point-by-point gesture. **Rectangle** keeps its existing name. Descriptive uses of Polygonal Lasso for straight-sided selections were checked on 2026-12-13 in [Adobe's selection documentation](https://helpx.adobe.com/photoshop/using/tool-techniques/polygonal-lasso-tool.html), [Photopea's selection guide](https://www.photopea.com/learn/creating-selections), and [Pixlr's toolbar guide](https://pixlr.com/blog/support/the-pixlr-editor-toolbar-explained/). The label does not appear in the trademark list in [Toon Boom's Harmony 24 Premium legal notices](https://docs.toonboom.com/help/harmony-24/premium/about/legal.html). Full vendor symbol checks and USPTO, EUIPO/TMview and WIPO checks for this label and its variants remain unverified.

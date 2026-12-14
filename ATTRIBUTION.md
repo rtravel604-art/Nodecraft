@@ -294,3 +294,11 @@ Record third-party components and any permitted vendored or ported code with app
 ## Initial status
 
 Populate this register from actual reviewed additions. Research citations belong directly in the relevant specification, module, roadmap or parity document; governance origins belong in PROVENANCE.md.
+
+## Select feedback and test inputs (issue #16, 2026-12-13)
+
+The review regressions add original in-memory stroke, history, ink bounds and pointer-event examples under the same project licence.
+
+The three-mode revision adds a geometric point-and-segment cursor badge and synthetic freehand and mode-switching test inputs in the prototype shell. They use the same project licence.
+
+Original Nodecraft contributor work, version introduced by issue #16, MIT OR Apache-2.0. In `prototypes/ui-shell/crates/nc_shell/src/select.rs`, the selection box, handles, lasso and rectangle badges and rotation pointer are drawn procedurally from geometric primitives and theme tokens. Other pointers request toolkit cursor roles. No cursor files are embedded. Tests in that module, `nc_shell/src/app.rs` and `nc_ui_model/src/scene.rs` construct synthetic polylines, polygons, exposure ranges and input events in Rust or use the existing generated demonstration scene. No imported data or captures.

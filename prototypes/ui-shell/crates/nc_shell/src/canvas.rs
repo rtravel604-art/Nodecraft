@@ -2,7 +2,8 @@
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2, pos2, vec2};
 use nc_ui_model::i18n::Msg;
-use nc_ui_model::scene::{SceneCommand, Stroke as SceneStroke, strokes_hit};
+use nc_ui_model::scene::{SceneCommand, Stroke as SceneStroke};
+use nc_ui_model::selection::stroke_hit;
 use nc_ui_model::tools::{PencilSettings, ToolId};
 
 use crate::app::{Intent, PanelCtx};
@@ -22,6 +23,7 @@ pub struct CanvasView {
     fit_pending: bool,
     in_progress: Option<Vec<[f32; 2]>>,
     space_panned: bool,
+    pub(crate) gesture: Option<crate::select::Gesture>,
 }
 
 impl Default for CanvasView {
@@ -33,6 +35,7 @@ impl Default for CanvasView {
             fit_pending: true,
             in_progress: None,
             space_panned: false,
+            gesture: None,
         }
     }
 }
@@ -58,13 +61,13 @@ impl CanvasView {
         std::mem::take(&mut self.space_panned)
     }
 
-    fn to_screen(&self, center: Pos2, p: [f32; 2]) -> Pos2 {
+    pub(crate) fn to_screen(&self, center: Pos2, p: [f32; 2]) -> Pos2 {
         let (s, co) = self.rotation.sin_cos();
         let (x, y) = (p[0] * self.zoom, p[1] * self.zoom);
         center + self.pan + vec2(x * co - y * s, x * s + y * co)
     }
 
-    fn to_scene(&self, center: Pos2, p: Pos2) -> [f32; 2] {
+    pub(crate) fn to_scene(&self, center: Pos2, p: Pos2) -> [f32; 2] {
         let d = p - center - self.pan;
         let (s, co) = (-self.rotation).sin_cos();
         let (x, y) = (d.x * co - d.y * s, d.x * s + d.y * co);
@@ -164,7 +167,10 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
         resp.request_focus();
     }
 
-    // --- Tool input (prototype: only Pencil and Eraser act) ---------------
+    // --- Tool input -------------------------------------------------------
+    if ctx.tools.active == ToolId::Select && !ctx.transport.playing {
+        crate::select::input(ui, ctx, &resp, center, panning || space);
+    }
     let active = ctx.rows.active.and_then(|id| ctx.scene.layer(id));
     if (!panning && resp.dragged_by(egui::PointerButton::Primary) || resp.drag_started_by(egui::PointerButton::Primary) || resp.clicked())
         && let (Some(layer), Some(pos)) = (active, resp.interact_pointer_pos())
@@ -192,16 +198,17 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                     ctx.intents.push(Intent::Status(Msg::StatusLayerHidden));
                 } else if let Some(strokes) = layer.drawing_at(frame).and_then(|d| layer.drawings.get(&d)) {
                     let radius = ctx.tools.settings.eraser.size * 0.5 / ctx.canvas.zoom.max(ZOOM_MIN);
-                    let hit = strokes_hit(strokes, p, radius);
+                    let hit: std::collections::BTreeSet<_> = strokes.iter().filter(|s| stroke_hit(s, p, radius)).map(|s| s.id).collect();
                     if !hit.is_empty() {
                         ctx.intents.push(Intent::Scene(SceneCommand::RemoveStrokes {
                             layer: layer.id,
                             frame,
-                            indices: hit,
+                            ids: hit,
                         }));
                     }
                 }
             }
+            ToolId::Select => {}
             _ if resp.clicked() => ctx.intents.push(Intent::Status(Msg::StatusToolNotInPrototype)),
             _ => {}
         }
@@ -238,8 +245,25 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     for layer in ctx.scene.layers().iter().rev().filter(|l| l.visible) {
         if let Some(strokes) = layer.drawing_at(frame).and_then(|d| layer.drawings.get(&d)) {
             for s in strokes {
-                let pts: Vec<Pos2> = s.points.iter().map(|p| ctx.canvas.to_screen(center, *p)).collect();
-                painter.add(Shape::line(pts, Stroke::new((s.width * ctx.canvas.zoom).max(1.0), rgba(s.rgba))));
+                let preview = ctx.canvas.gesture.as_ref().and_then(|g| g.preview()).and_then(|pose| {
+                    let d = layer.drawing_at(frame)?;
+                    ctx.scene
+                        .selection()?
+                        .preview(nc_ui_model::selection::Target(layer.id, d, s.id), pose)
+                });
+                let pts: Vec<_> = if let Some(points) = preview {
+                    points.map(|p| ctx.canvas.to_screen(center, p)).collect()
+                } else {
+                    s.points.iter().map(|p| ctx.canvas.to_screen(center, *p)).collect()
+                };
+                let width = (s.width * ctx.canvas.zoom).max(1.0);
+                if let Some(point) = pts.first()
+                    && pts.iter().all(|p| p == point)
+                {
+                    painter.circle_filled(*point, width * 0.5, rgba(s.rgba));
+                } else {
+                    painter.add(Shape::line(pts, Stroke::new(width, rgba(s.rgba))));
+                }
             }
         }
     }
@@ -255,6 +279,9 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     painter.add(Shape::closed_line(cam.clone(), Stroke::new(3.0, c(col.border_strong))));
     painter.add(Shape::closed_line(cam, Stroke::new(1.0, c(col.text))));
 
+    if ctx.tools.active == ToolId::Select && !ctx.transport.playing {
+        crate::select::paint(ui, ctx, &painter, center, &resp);
+    }
     if ctx.tools.active == ToolId::Eraser
         && let Some(p) = resp.hover_pos()
     {
@@ -319,6 +346,15 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
         ctx.canvas.zoom * 100.0,
         ctx.canvas.rotation.to_degrees().rem_euclid(360.0)
     );
+    let name = if ctx.tools.active == ToolId::Select {
+        format!(
+            "{name}, {} {}",
+            ctx.t(Msg::SelectedStrokes),
+            ctx.scene.selection().map_or(0, |s| s.targets().count())
+        )
+    } else {
+        name
+    };
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, &name));
 }
 
