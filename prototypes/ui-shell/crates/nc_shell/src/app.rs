@@ -730,6 +730,8 @@ impl ShellApp {
             self.canvas.gesture = None;
         }
         if self.tools.active == ToolId::Select
+            && !self.about_open
+            && self.save_dialog.is_none()
             && self.renaming.is_none()
             && !ctx.text_edit_focused()
             && ctx.input(|i| i.key_pressed(Key::Escape))
@@ -1377,6 +1379,29 @@ mod tests {
         assert_eq!(pose(&app).degrees, 0.);
         assert_eq!(pose(&app).percent, [100.; 2]);
         click(&ctx, &mut app, center);
+        assert!(app.scene.selection().is_none());
+    }
+
+    #[test]
+    fn escape_dismisses_about_before_clearing_the_selection() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Select);
+        let center = canvas_rect(&mut app, &ctx).center();
+        let edge = app.canvas.to_screen(center, [690., -300.]);
+        click(&ctx, &mut app, edge);
+        let mut pose = app.scene.selection().expect("stroke selected").pose;
+        pose.degrees = 35.;
+        app.handle(Intent::Scene(app.scene.transform_selection(pose).expect("transform")));
+        let selection = app.scene.selection().cloned().expect("transformed selection");
+
+        app.about_open = true;
+        frame(&ctx, &mut app, input());
+        press(&ctx, &mut app, Key::Escape);
+        assert!(!app.about_open);
+        assert_eq!(app.scene.selection(), Some(&selection));
+
+        press(&ctx, &mut app, Key::Escape);
         assert!(app.scene.selection().is_none());
     }
 
