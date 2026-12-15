@@ -9,6 +9,8 @@ Nodecraft is an independent 2D animation project. Harmony 25 Premium is the beha
 References are carried forward from the earlier research draft (2026-12-12); some were based on indexed excerpts rather than full-page review. Coverage is incomplete.
 
 
+**Interface coverage.** [AGENTS.md](../AGENTS.md) section 6 requires applicable features to record GUI, CLI and AI agent or automation coverage as Supported, Partially supported, Unsupported, Not applicable or Unverified. No production feature has recorded coverage yet; all production entries remain Missing, and the prototype UI shell is not headless functionality. Add coverage to the relevant entry when it is implemented and verified.
+
 Detailed entries live in exactly five specialized documents. Count each feature once; cross-link related behaviour rather than duplicating rows. Update the relevant document and this summary in the same change.
 
 ## Summary
