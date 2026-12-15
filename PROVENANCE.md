@@ -65,3 +65,7 @@ The implementation uses [Select tool canvas artwork selection, expanded behavior
 Original Rust code implements hit testing, transforms, feedback and tests. No proprietary reference application, installation or capture was used. Naming references are recorded in [feature names](docs/feature-names.md). No third-party code, dependency, font or external fixture was added.
 
 The maintainer approved separate freehand Lasso, Polygonal Lasso and Rectangle modes on 2026-12-13. The three-mode revision retains the approved freehand gesture and the later point-by-point gesture in the same prototype. Public naming references were used to check descriptive usage.
+
+### Idle cursor correction — 2026-12-15
+
+The maintainer reported extra marks beside the idle pointer in Lasso, Rectangle and Polygonal Lasso. The correction for [issue #16](https://github.com/rtravel604-art/Nodecraft/issues/16) used Nodecraft's existing implementation and removed the three procedural badges in [PR #20](https://github.com/rtravel604-art/Nodecraft/pull/20). The merged diff deletes 15 lines from `select::paint` in [`select.rs`](prototypes/ui-shell/crates/nc_shell/src/select.rs). Native cursor switching, active selection previews and transform feedback remain available. The correction introduced no external material, assets, fixtures or dependencies.
