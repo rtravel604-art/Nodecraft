@@ -299,6 +299,8 @@ Populate this register from actual reviewed additions. Research citations belong
 
 The review regressions add original in-memory stroke, history, ink bounds and pointer-event examples under the same project licence.
 
-The three-mode revision adds a geometric point-and-segment cursor badge and synthetic freehand and mode-switching test inputs in the prototype shell. They use the same project licence.
+The three-mode revision added a geometric point-and-segment cursor badge and synthetic freehand and mode-switching test inputs in the prototype shell. They use the same project licence.
 
-Original Nodecraft contributor work, version introduced by issue #16, MIT OR Apache-2.0. In `prototypes/ui-shell/crates/nc_shell/src/select.rs`, the selection box, handles, lasso and rectangle badges and rotation pointer are drawn procedurally from geometric primitives and theme tokens. Other pointers request toolkit cursor roles. No cursor files are embedded. Tests in that module, `nc_shell/src/app.rs` and `nc_ui_model/src/scene.rs` construct synthetic polylines, polygons, exposure ranges and input events in Rust or use the existing generated demonstration scene. No imported data or captures.
+Original Nodecraft contributor work, version introduced by issue #16, MIT OR Apache-2.0. The original `prototypes/ui-shell/crates/nc_shell/src/select.rs` drew the selection box, handles, lasso and rectangle badges and rotation pointer procedurally from geometric primitives and theme tokens. Other pointers request toolkit cursor roles. No cursor files are embedded. Tests in that module, `nc_shell/src/app.rs` and `nc_ui_model/src/scene.rs` construct synthetic polylines, polygons, exposure ranges and input events in Rust or use the existing generated demonstration scene. No imported data or captures.
+
+On 2026-12-15, [PR #20](https://github.com/rtravel604-art/Nodecraft/pull/20) removed all three idle cursor badges. The current selection outline, handles, rotation pointer and active gesture feedback remain procedural. The change introduced no new assets, fixtures, dependencies or third-party attribution obligations.
