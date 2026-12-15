@@ -10,12 +10,20 @@ Nodecraft is a fresh independent Rust 2D animation project. Toon Boom Harmony is
 
 | Document | Source or basis |
 |---|---|
-| AGENTS.md | Nodecraft-Legacy AGENTS.md (blob `02f2e73d3afcc21f6f434a161548d096161d0c61`); initial new Nodecraft version (blob `673b0d92cc3586ed5f6a5febc36e6aaa32968348`); [PhotoCraft AGENTS.md](https://github.com/storytold/photocraft/blob/main/AGENTS.md) (consulted blob `8d5aff5fe2c7a69a4365a8eb876c0da973259f1e`); [Craft standards](https://github.com/storytold/craft-contrib/tree/main/standards). |
+| AGENTS.md | Nodecraft-Legacy AGENTS.md (blob `02f2e73d3afcc21f6f434a161548d096161d0c61`); initial new Nodecraft version (blob `673b0d92cc3586ed5f6a5febc36e6aaa32968348`); [PhotoCraft AGENTS.md](https://github.com/storytold/photocraft/blob/main/AGENTS.md) (consulted blob `8d5aff5fe2c7a69a4365a8eb876c0da973259f1e`); [Craft standards](https://github.com/storytold/craft-contrib/tree/main/standards); 2026-12-15 engineering safeguards amendment, compared with [AniCraft AGENTS.md](https://github.com/storytold/anicraft/blob/main/AGENTS.md) (see below). |
 | SECURITY.md | [PhotoCraft security policy](https://github.com/storytold/photocraft/blob/main/SECURITY.md) and [legacy security policy](https://github.com/rtravel604-art/Nodecraft-Legacy/blob/main/SECURITY.md); new Nodecraft blob `12a5a4487868f9b55136c9bb766f0c3cb2f99e6d`. |
 | PROVENANCE.md | Newly authored project record informed by the Craft clean-room standard and legacy provenance methodology, without importing implementation entries. |
 | ATTRIBUTION.md | Newly authored register following [PhotoCraft's attribution structure](https://github.com/storytold/photocraft/blob/main/ATTRIBUTION.md); no PhotoCraft asset entries imported. |
 
 Record other governance origins, applicable licence and notice obligations, review decisions and adoption references as established. These references do not attest completed review or licence clearance. The naming and testing pins remain those in AGENTS.md.
+
+### Engineering safeguards amendment — 2026-12-15
+
+On 2026-12-15 the maintainer approved five independently worded additions to AGENTS.md: duplicate-work prevention, failed-check recovery and interface coverage tracking in section 6, and automation access boundaries and platform isolation in section 4. The maintainer selected these topics after comparing Nodecraft's rules with the publicly available [AniCraft AGENTS.md](https://github.com/storytold/anicraft/blob/main/AGENTS.md), reviewed blob `d054efc8b2ab41d952fe16a94fb97c765e74983d`. The blob identifier was supplied by the maintainer and was not independently re-fetched during drafting.
+
+Rationale: prevent duplicate or competing work, bound unattended repair loops, protect user files from CLI and agent automation, keep headless coverage claims evidence-based and keep platform-specific code out of platform-independent layers.
+
+The wording was written for Nodecraft rather than copied. AniCraft-specific architecture, dependencies, infrastructure and decision records were not adopted, and future AniCraft or other upstream governance changes are not adopted automatically. Existing clean-room, privacy, identity, licensing, testing, provenance and attribution requirements are unchanged. Under AGENTS.md section 6 this governance amendment does not require an ADR; it adds no licence identifier, dependency source, font, unsafe exception, measurement method or reference-source permission. The additions state requirements only. They do not imply that automation, headless or cross-platform functionality exists, and no parity or roadmap status changed.
 
 ## Research and independent implementation
 
