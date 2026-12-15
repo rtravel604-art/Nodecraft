@@ -419,7 +419,6 @@ pub fn paint(ui: &egui::Ui, ctx: &PanelCtx<'_>, painter: &egui::Painter, center:
     let zone = drag
         .map(|g| g.zone)
         .unwrap_or_else(|| h.as_ref().map_or(Zone::Region, |h| h.hit(p)));
-    let badge = p + vec2(r * 2., r * 2.);
     let cursor = match zone {
         Zone::Move => CursorIcon::Move,
         Zone::Scale(d) => {
@@ -457,20 +456,6 @@ pub fn paint(ui: &egui::Ui, ctx: &PanelCtx<'_>, painter: &egui::Painter, center:
             {
                 CursorIcon::Default
             } else {
-                match ctx.tools.settings.select.mode {
-                    SelectionMode::Rectangle => line(CORNERS.map(|d| badge + d * r * 0.75).to_vec()),
-                    SelectionMode::Lasso => {
-                        painter.circle(badge, r * 0.75, paper, Stroke::new(1.5, ink));
-                        painter.line_segment([badge + vec2(0., r * 0.75), badge + vec2(-r, r * 1.4)], Stroke::new(2., ink));
-                    }
-                    SelectionMode::PolygonalLasso => {
-                        let points = [badge + vec2(-r, r * 0.65), badge, badge + vec2(r, r * 0.65)];
-                        painter.add(Shape::line(points.to_vec(), Stroke::new(2., ink)));
-                        for point in points {
-                            painter.circle_filled(point, r * 0.22, ink);
-                        }
-                    }
-                }
                 CursorIcon::Crosshair
             }
         }
