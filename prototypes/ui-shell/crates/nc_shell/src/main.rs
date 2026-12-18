@@ -13,6 +13,7 @@ mod dock;
 mod fonts;
 mod icons;
 mod layers;
+mod paint;
 mod select;
 mod style;
 mod timeline;

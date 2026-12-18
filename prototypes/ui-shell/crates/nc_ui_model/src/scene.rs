@@ -6,8 +6,11 @@
 //! undoable, and the UI renders from the resulting state. It is not the
 //! production document model and is never saved.
 
+use crate::paint::{self, PaintError, PaintTarget, RegionFill};
 use crate::selection::{Pose, Selection, Target};
+use crate::tools::{FillMode, GapTolerance};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// Stable layer identifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -53,9 +56,89 @@ pub struct Layer {
     /// Drawing exposed at each frame (index 0 = frame 1); `None` = empty.
     pub exposures: Vec<Option<DrawingId>>,
     pub drawings: BTreeMap<DrawingId, Vec<StoredStroke>>,
+    fills: BTreeMap<DrawingId, Vec<Arc<RegionFill>>>,
 }
 
 impl Layer {
+    pub fn fills(&self, drawing: DrawingId) -> &[Arc<RegionFill>] {
+        self.fills.get(&drawing).map_or(&[], Vec::as_slice)
+    }
+
+    fn affected_fills<'a>(
+        &'a self,
+        drawing: DrawingId,
+        id: StrokeId,
+        rgba: [u8; 4],
+        points: &'a [[f32; 2]],
+    ) -> impl Iterator<Item = u64> + 'a {
+        self.fills(drawing)
+            .iter()
+            .filter(move |fill| rgba[3] != 0 && fill.face.affected_by(id, points))
+            .map(|fill| fill.id)
+    }
+
+    fn revalidate_fills(
+        &mut self,
+        drawing: DrawingId,
+        affected: &BTreeSet<u64>,
+        map: impl Fn(&paint::Face) -> Option<(paint::Face, f64)>,
+    ) -> Result<usize, SceneError> {
+        if affected.is_empty() {
+            return Ok(0);
+        }
+        let Some(fills) = self.fills.get_mut(&drawing) else { return Ok(0) };
+        let previous = fills.len();
+        let strokes = self.drawings.get(&drawing).ok_or(SceneError::Paint(PaintError::MissingDrawing))?;
+        let mapped: Vec<_> = fills
+            .iter()
+            .map(|fill| affected.contains(&fill.id).then(|| map(&fill.face)).flatten())
+            .collect();
+        let mut bridges = Vec::new();
+        let mut windows = Vec::new();
+        for (old, expected) in fills.iter().zip(&mapped) {
+            let (face, tolerance) = expected.as_ref().map_or((&old.face, 0.), |(face, tolerance)| (face, *tolerance));
+            if affected.contains(&old.id) {
+                let (low, high) = face.bounds().ok_or(SceneError::Paint(PaintError::InvalidGeometry))?;
+                windows.push((low.map(|v| v - tolerance), high.map(|v| v + tolerance)));
+            }
+            for &[a, b] in &face.bridges {
+                bridges.push(paint::BridgeAnchor {
+                    endpoints: [a, b],
+                    tolerance,
+                });
+            }
+        }
+        // The scene command's rollback preserves existing fills when a
+        // validation budget is exhausted. Only completed checks can clear one.
+        let faces = paint::revalidate(strokes, &bridges, &windows).map_err(SceneError::Paint)?;
+        let mut retained = Vec::with_capacity(previous);
+        for (old, expected) in fills.iter().zip(mapped) {
+            if !affected.contains(&old.id) {
+                retained.push(Arc::clone(old));
+                continue;
+            }
+            let (expected, tolerance) = expected.as_ref().map_or((&old.face, 0.), |(face, tolerance)| (face, *tolerance));
+            let mut matching = faces
+                .iter()
+                .filter(|face| (tolerance == 0. || face.strokes == expected.strokes) && expected.equivalent(face, tolerance));
+            let Some(face) = matching.next() else { continue };
+            if matching.next().is_some() {
+                return Err(SceneError::Paint(PaintError::InvalidGeometry));
+            }
+            retained.push(if &old.face == face {
+                Arc::clone(old)
+            } else {
+                Arc::new(RegionFill {
+                    id: old.id,
+                    rgba: old.rgba,
+                    face: face.clone(),
+                })
+            });
+        }
+        *fills = retained;
+        Ok(previous - fills.len())
+    }
+
     /// Drawing exposed at a zero-based frame index.
     pub fn drawing_at(&self, frame: usize) -> Option<DrawingId> {
         self.exposures.get(frame).copied().flatten()
@@ -77,6 +160,7 @@ impl Layer {
 /// Commands the UI may send. Names mirror planned engine command IDs.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SceneCommand {
+    Paint(PaintCommand),
     /// transform_selection, using the current selection's local coordinates.
     TransformSelection {
         frame: usize,
@@ -85,13 +169,19 @@ pub enum SceneCommand {
         pose: Pose,
     },
     /// `layer.create_vector`: insert above `above` (or at the top).
-    CreateVectorLayer { name: String, above: Option<LayerId> },
+    CreateVectorLayer {
+        name: String,
+        above: Option<LayerId>,
+    },
     /// `layer.delete`
     DeleteLayer(LayerId),
     /// `layer.rename`
     RenameLayer(LayerId, String),
     /// `layer.duplicate`
-    DuplicateLayer { id: LayerId, copy_name: String },
+    DuplicateLayer {
+        id: LayerId,
+        copy_name: String,
+    },
     /// `layer.move`: negative moves towards the top (front).
     MoveLayer(LayerId, i32),
     /// `layer.set_visible`
@@ -99,7 +189,11 @@ pub enum SceneCommand {
     /// `layer.set_locked`
     SetLocked(LayerId, bool),
     /// `drawing.add_stroke`: creates a drawing if the frame is empty.
-    AddStroke { layer: LayerId, frame: usize, stroke: Stroke },
+    AddStroke {
+        layer: LayerId,
+        frame: usize,
+        stroke: Stroke,
+    },
     /// `drawing.remove_strokes`: remove whole strokes by ID from the exposed drawing.
     RemoveStrokes {
         layer: LayerId,
@@ -118,12 +212,31 @@ pub enum SceneError {
     FrameOutOfRange,
     InvalidStroke,
     NothingToChange,
+    Paint(PaintError),
+    PaintBatchUnchanged(Outcome),
 }
 
 /// What an applied command produced, for the UI to follow up on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Outcome {
     pub created: Option<LayerId>,
+    pub painted: usize,
+    pub repainted: usize,
+    pub unchanged: usize,
+    pub mode_skipped: usize,
+    pub painted_with_gaps: usize,
+    pub cleared_fills: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PaintCommand {
+    pub layer: LayerId,
+    pub frame: usize,
+    pub drawing: DrawingId,
+    pub target: PaintTarget,
+    pub mode: FillMode,
+    pub gap: GapTolerance,
+    pub rgba: [u8; 4],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -140,6 +253,7 @@ pub struct PrototypeScene {
     layers: Vec<Layer>,
     next_layer: u64,
     next_stroke: u64,
+    next_fill: u64,
     selection_revision: u64,
     frame_count: usize,
     pub camera_size: [u32; 2],
@@ -156,6 +270,7 @@ impl PrototypeScene {
             layers: Vec::new(),
             next_layer: 1,
             next_stroke: 1,
+            next_fill: 1,
             selection_revision: 0,
             frame_count: frame_count.max(1),
             camera_size: [1920, 1080],
@@ -266,6 +381,7 @@ impl PrototypeScene {
             locked: false,
             exposures: vec![None; self.frame_count],
             drawings: BTreeMap::new(),
+            fills: BTreeMap::new(),
         }
     }
 
@@ -364,8 +480,9 @@ impl PrototypeScene {
         if selection.pose == pose {
             return Err(SceneError::NothingToChange);
         }
+        let old_pose = selection.pose;
         let mut edits = Vec::with_capacity(targets.len());
-        for target in targets {
+        for &target in &targets {
             let stroke = self.eligible_stroke(frame, target).ok_or(SceneError::NothingToChange)?;
             let points: Vec<_> = selection.preview(target, pose).ok_or(SceneError::NothingToChange)?.collect();
             if points.len() != stroke.points.len() || points.iter().flatten().any(|x| !x.is_finite()) {
@@ -373,24 +490,55 @@ impl PrototypeScene {
             }
             edits.push((target, points));
         }
+        let mut changed_drawings = BTreeMap::<_, BTreeSet<_>>::new();
         for (Target(layer, drawing, id), points) in edits {
-            let stroke = self
-                .layer_mut(layer)?
+            let layer_ref = self.layer_mut(layer)?;
+            let stroke = layer_ref
+                .drawings
+                .get(&drawing)
+                .and_then(|v| v.iter().find(|s| s.id == id))
+                .ok_or(SceneError::NothingToChange)?;
+            let affected = changed_drawings.entry((layer, drawing)).or_default();
+            affected.extend(layer_ref.affected_fills(drawing, id, stroke.rgba, &stroke.points));
+            affected.extend(layer_ref.affected_fills(drawing, id, stroke.rgba, &points));
+            let stroke = layer_ref
                 .drawings
                 .get_mut(&drawing)
                 .and_then(|v| v.iter_mut().find(|s| s.id == id))
                 .ok_or(SceneError::NothingToChange)?;
             stroke.stroke.points = points;
         }
+        let mut cleared_fills = 0;
+        for ((layer, drawing), affected) in changed_drawings {
+            cleared_fills += self.layer_mut(layer)?.revalidate_fills(drawing, &affected, |face| {
+                if face.strokes.iter().all(|&id| targets.contains(&Target(layer, drawing, id))) {
+                    // The committed strokes are rebuilt from selection-local f32
+                    // points. The previous face takes an additional inverse/forward
+                    // mapping and can differ by several representable coordinates.
+                    let max_scale = pose.percent.into_iter().fold(1.0, f32::max);
+                    let min_old_scale = old_pose.percent.into_iter().fold(100.0, f32::min);
+                    let magnitude = old_pose.center.into_iter().map(f32::abs).fold(1.0, f32::max);
+                    let new_magnitude = pose.center.into_iter().map(f32::abs).fold(1.0, f32::max);
+                    let tolerance = 8.0 * f64::from(f32::EPSILON) * f64::from(new_magnitude + magnitude * max_scale / min_old_scale);
+                    Some((face.mapped(|p| old_pose.map_to(pose, p)), tolerance))
+                } else {
+                    None
+                }
+            })?;
+        }
         if let Some(s) = &mut self.selection {
             s.pose = pose;
         }
         self.selection_revision = self.selection_revision.wrapping_add(1);
-        Ok(Outcome::default())
+        Ok(Outcome {
+            cleared_fills,
+            ..Outcome::default()
+        })
     }
 
     fn apply_inner(&mut self, cmd: SceneCommand) -> Result<Outcome, SceneError> {
         match cmd {
+            SceneCommand::Paint(command) => self.paint(command),
             SceneCommand::TransformSelection {
                 frame,
                 targets,
@@ -406,7 +554,10 @@ impl PrototypeScene {
                 let layer = self.new_layer(name);
                 let id = layer.id;
                 self.layers.insert(at, layer);
-                Ok(Outcome { created: Some(id) })
+                Ok(Outcome {
+                    created: Some(id),
+                    ..Outcome::default()
+                })
             }
             SceneCommand::DeleteLayer(id) => {
                 let at = self.index_of(id).ok_or(SceneError::UnknownLayer)?;
@@ -434,12 +585,23 @@ impl PrototypeScene {
                 copy.locked = source.locked;
                 copy.exposures = source.exposures;
                 copy.drawings = source.drawings;
+                copy.fills = source.fills;
+                let mut remapped = BTreeMap::new();
                 for stroke in copy.drawings.values_mut().flatten() {
+                    let old = stroke.id;
                     *stroke = self.store_stroke(stroke.stroke.clone())?;
+                    remapped.insert(old, stroke.id);
+                }
+                for fill in copy.fills.values_mut().flatten() {
+                    let fill = Arc::make_mut(fill);
+                    fill.face.strokes = fill.face.strokes.iter().filter_map(|id| remapped.get(id).copied()).collect();
                 }
                 let new_id = copy.id;
                 self.layers.insert(at, copy);
-                Ok(Outcome { created: Some(new_id) })
+                Ok(Outcome {
+                    created: Some(new_id),
+                    ..Outcome::default()
+                })
             }
             SceneCommand::MoveLayer(id, delta) => {
                 let at = self.index_of(id).ok_or(SceneError::UnknownLayer)?;
@@ -502,8 +664,13 @@ impl PrototypeScene {
                         d
                     }
                 };
+                let affected = l.affected_fills(drawing, stroke.id, stroke.rgba, &stroke.points).collect();
                 l.drawings.entry(drawing).or_default().push(stroke);
-                Ok(Outcome::default())
+                let cleared_fills = l.revalidate_fills(drawing, &affected, |_| None)?;
+                Ok(Outcome {
+                    cleared_fills,
+                    ..Outcome::default()
+                })
             }
             SceneCommand::RemoveStrokes { layer, frame, ids } => {
                 let frame_count = self.frame_count;
@@ -518,17 +685,137 @@ impl PrototypeScene {
                     return Err(SceneError::NothingToChange);
                 }
                 let drawing = l.drawing_at(frame).ok_or(SceneError::NothingToChange)?;
-                let strokes = l.drawings.get_mut(&drawing).ok_or(SceneError::NothingToChange)?;
+                let strokes = l.drawings.get(&drawing).ok_or(SceneError::NothingToChange)?;
                 if ids.is_empty() || strokes.iter().filter(|s| ids.contains(&s.id)).count() != ids.len() {
                     return Err(SceneError::NothingToChange);
                 }
-                strokes.retain(|s| !ids.contains(&s.id));
-                Ok(Outcome::default())
+                let affected = strokes
+                    .iter()
+                    .filter(|stroke| ids.contains(&stroke.id))
+                    .flat_map(|stroke| l.affected_fills(drawing, stroke.id, stroke.rgba, &stroke.points))
+                    .collect();
+                if let Some(strokes) = l.drawings.get_mut(&drawing) {
+                    strokes.retain(|s| !ids.contains(&s.id));
+                }
+                let cleared_fills = l.revalidate_fills(drawing, &affected, |_| None)?;
+                Ok(Outcome {
+                    cleared_fills,
+                    ..Outcome::default()
+                })
             }
         }
     }
 
     /// Clears undo history (used after loading demonstration data).
+    fn paint(&mut self, command: PaintCommand) -> Result<Outcome, SceneError> {
+        let PaintCommand {
+            layer: layer_id,
+            frame,
+            drawing,
+            target,
+            mode,
+            gap,
+            rgba,
+        } = command;
+        let reject = SceneError::Paint;
+        if frame >= self.frame_count {
+            return Err(SceneError::FrameOutOfRange);
+        }
+        let layer = self.layer(layer_id).ok_or(SceneError::UnknownLayer)?;
+        if layer.locked {
+            return Err(SceneError::LayerLocked);
+        }
+        if !layer.visible {
+            return Err(reject(PaintError::Hidden));
+        }
+        if layer.drawing_at(frame) != Some(drawing) {
+            return Err(reject(PaintError::MissingDrawing));
+        }
+        let strokes = layer.drawings.get(&drawing).ok_or(reject(PaintError::MissingDrawing))?;
+        let query = paint::Query::new(&target).map_err(reject)?;
+        let mut containment_budget = 16_000_000usize;
+        let mut fills = layer.fills(drawing).to_vec();
+        let click = match query {
+            paint::Query::Point(point) => Some(point),
+            paint::Query::Area(..) => None,
+        };
+        let mut outcome = Outcome::default();
+        let mut no_change = None;
+        for fill in &mut fills {
+            if !fill.face.enclosed(&query, &mut containment_budget).map_err(reject)? {
+                continue;
+            }
+            if mode == FillMode::Empty {
+                outcome.mode_skipped += 1;
+                no_change = Some(PaintError::AlreadyPainted);
+            } else if fill.rgba == rgba {
+                outcome.unchanged += 1;
+                no_change = Some(PaintError::SameColour);
+            } else {
+                Arc::make_mut(fill).rgba = rgba;
+                outcome.repainted += 1;
+            }
+        }
+        let matched_fill = outcome.repainted != 0 || no_change.is_some();
+        let (mut faces, feedback) = if let Some(point) = click
+            && matched_fill
+        {
+            // Stroke edits revalidate stored fills as part of the same scene
+            // command. A color change does not have to discover the face again.
+            if paint::on_real_boundary(strokes, point) {
+                return Err(reject(PaintError::OnBoundary));
+            }
+            (Vec::new(), PaintError::Exterior)
+        } else {
+            match paint::detect(strokes, gap, &query) {
+                Ok(discovered) => discovered,
+                // Area Repaint already has its targets. Discovery can count
+                // skipped unpainted regions, but cannot veto stored colours.
+                Err(_) if click.is_none() && mode == FillMode::Recolour && matched_fill => (Vec::new(), PaintError::NoEnclosedRegion),
+                Err(error) => return Err(reject(error)),
+            }
+        };
+        if feedback == PaintError::OnBoundary {
+            return Err(reject(feedback));
+        }
+        faces.retain(|f| !fills.iter().any(|old| old.face.overlaps(f)));
+        let mut next_id = self.next_fill;
+        for face in faces {
+            if !face.enclosed(&query, &mut containment_budget).map_err(reject)? {
+                continue;
+            }
+            if mode == FillMode::Recolour {
+                outcome.mode_skipped += 1;
+                no_change.get_or_insert(PaintError::Unpainted);
+                continue;
+            }
+            if fills.len() >= 256 {
+                return Err(reject(PaintError::Complexity));
+            }
+            outcome.painted_with_gaps += usize::from(!face.bridges.is_empty());
+            fills.push(Arc::new(RegionFill { id: next_id, face, rgba }));
+            next_id = next_id.checked_add(1).ok_or(reject(PaintError::Complexity))?;
+            outcome.painted += 1;
+        }
+        if outcome.painted + outcome.repainted == 0 {
+            if outcome.unchanged + outcome.mode_skipped > 1 {
+                return Err(SceneError::PaintBatchUnchanged(outcome));
+            }
+            let fallback = match target {
+                PaintTarget::Point(_) => feedback,
+                PaintTarget::Area(_) => PaintError::NoEnclosedRegion,
+            };
+            return Err(reject(no_change.unwrap_or(fallback)));
+        }
+        let triangles: usize = fills.iter().map(|f| f.face.triangles.len()).sum();
+        if triangles > 8192 {
+            return Err(reject(PaintError::Complexity));
+        }
+        self.layer_mut(layer_id)?.fills.insert(drawing, fills);
+        self.next_fill = next_id;
+        Ok(outcome)
+    }
+
     pub fn clear_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
@@ -991,5 +1278,58 @@ mod tests {
         };
         assert!(crate::selection::stroke_hit(&stroke, [50.0, 6.0], 2.0));
         assert!(!crate::selection::stroke_hit(&stroke, [50.0, 20.0], 2.0));
+    }
+
+    #[test]
+    fn rotating_filled_ball_preserves_and_synchronizes_fill() {
+        let mut scene = PrototypeScene::empty(1);
+        let ball = scene
+            .apply(SceneCommand::CreateVectorLayer {
+                name: "Ball".into(),
+                above: None,
+            })
+            .expect("layer")
+            .created
+            .expect("id");
+        let points: Vec<[f32; 2]> = (0..=36)
+            .map(|i| {
+                let a = if i == 36 { 0.0 } else { (i as f32 / 36.0) * std::f32::consts::TAU };
+                [-700.0 + 80.0 * a.cos(), 190.0 + 45.0 * a.sin()]
+            })
+            .collect();
+        scene
+            .apply(SceneCommand::AddStroke {
+                layer: ball,
+                frame: 0,
+                stroke: Stroke {
+                    points,
+                    width: 4.0,
+                    rgba: [34, 38, 46, 255],
+                },
+            })
+            .expect("add ball");
+        let drawing = scene.layers()[0].drawing_at(0).expect("ball drawing");
+        scene
+            .apply(SceneCommand::Paint(PaintCommand {
+                layer: ball,
+                frame: 0,
+                drawing,
+                target: crate::paint::PaintTarget::Point([-700.0, 190.0]),
+                mode: crate::tools::FillMode::Both,
+                gap: crate::tools::GapTolerance::None,
+                rgba: [242, 177, 76, 255],
+            }))
+            .expect("fill ball");
+        assert_eq!(scene.layers()[0].fills(drawing).len(), 1);
+
+        let keys: BTreeSet<_> = crate::selection::eligible(&scene, 0).map(|(k, _)| k).collect();
+        scene.select(0, keys);
+        let mut pose = scene.selection().expect("selection").pose;
+        pose.degrees = 35.0;
+        let out = scene
+            .apply(scene.transform_selection(pose).expect("transform command"))
+            .expect("rotate ball");
+        assert_eq!(out.cleared_fills, 0, "rotation must keep synchronized fill");
+        assert_eq!(scene.layers()[0].fills(drawing).len(), 1);
     }
 }

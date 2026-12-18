@@ -1,5 +1,7 @@
 # Feature parity
 
+The [experimental Paint tool](../prototypes/ui-shell/README.md#paint-on-the-prototype-canvas) is tracked by issue #18. Native Paint verification remains pending. Production status and F-007 stay open.
+
 Nodecraft is an independent 2D animation project. Harmony 25 Premium is the behavioural reference; Nodecraft is not affiliated with or endorsed by its publisher.
 
 ## Method and maintenance

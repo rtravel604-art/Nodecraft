@@ -9,7 +9,7 @@ Design documents: [UI design](../../docs/ui-design.md), [workspace and docking](
 - Default Drawing workspace: menu bar, main toolbar (New, Open, Save, Undo, Redo, workspace selector), tool strip, canvas, tool properties, layers, timeline and status bar.
 - Docking for everything below the menu bar, including the main toolbar and tool strip: drag tabs to split, stack or float; resize with splitters; open and close panels from Window ▸ Panels; move a panel to an edge, to a floating window or into another panel's group from the keyboard with Window ▸ Move panel; save a custom workspace (built-in names are reserved); reset a workspace. Five built-in workspaces. Panels that a workspace requires have no close button.
 - Five tools (Select, Pencil, Eraser, Paint, Point Edit) with original code-drawn icons, tooltips, shortcuts (V, P, E, K, A) and visible active state. Tool properties follow the active tool and keep each tool's settings.
-- Canvas zoom, pan, rotation, camera frame and current frame. Select, Pencil and Eraser act on the prototype scene and leave locked or hidden layers untouched; the other tools say they are not available yet. The eraser removes whole strokes; Tool Properties shows that mode and offers no other until the canvas performs it.
+- Canvas zoom, pan, rotation, camera frame and current frame. Select, Pencil, Eraser and Paint act on the prototype scene and leave locked or hidden layers untouched. Point Edit remains unavailable. The eraser removes whole strokes.
 - Layers and timeline share layer order, active row, row height and a scroll offset. Create, duplicate, rename (F2 or double-click), reorder, hide, lock and delete layers; every change is undoable.
 - Playback (Space when no control, the canvas or the timeline grid has focus; on a focused button Space activates the button; dragging with Space held pans the canvas without toggling playback), frame stepping (`,` and `.`), frame rate, timeline zoom and cell selection. Focus the grid to move with the arrows and extend a selection with Shift and the horizontal arrows. Playback never changes the scene.
 - Dark and light themes from tested design tokens, a visible focus ring, and accessible names, roles and states.
@@ -46,6 +46,14 @@ cargo deny --config ../../deny.toml --target x86_64-pc-windows-msvc check
 ```
 
 Repeat the last command with `--target x86_64-unknown-linux-gnu` and `--target aarch64-apple-darwin`. A passing `cargo deny` result does not establish licence compliance; see [NOTICE](../../NOTICE) and [DEPENDENCIES.md](DEPENDENCIES.md).
+
+## Paint on the prototype canvas
+
+Press **K**, choose a fill colour and opacity, then click inside a closed region on the active visible, unlocked drawing. Lasso and Rectangle also paint complete regions enclosed by a drag. To define a Rectangle with two clicks, hold Ctrl for the first corner and click the opposite corner. Polygonal Lasso adds vertices with clicks and closes near the first point. Shift+click fills directly while a polygon is idle.
+
+**Target with keyboard** focuses the canvas and lets the arrows move a target. Enter places a point, Shift+Enter fills directly, Ctrl+Enter finishes a polygon and Escape cancels. Paint sets a colour in either an empty or occupied region. Repaint affects existing fills, and Paint Unpainted affects empty regions. Zero opacity still counts as occupied.
+
+Gap Tolerance allows virtual connections up to 0, 12, 18 or 24 scene units. Boundaries use stroke centrelines and ambiguous connections fail safely. Fills render below the drawing's outlines and follow held exposures. A successful gesture is one undo step. A boundary edit can clear a fill as part of the same undo step. The [Paint record](../../docs/notes/prototype-paint.md) covers geometry limits and native Windows verification. Production F-007 remains open.
 
 ## Select on the prototype canvas
 
@@ -90,4 +98,4 @@ The PR #20 manual checklist covers Select. It gives no separate Pencil or Eraser
 - Large layer counts and repeated workspace switching need native verification.
 - Built and run on Linux x86_64 (X11) and Windows x86_64. macOS remains unverified. Linux is built for X11 only: on a Wayland desktop the prototype runs through XWayland, which has not been tested, and desktops without XWayland cannot start it. Two egui crates are built from vendored copies with changed manifests ([`vendor/README.md`](vendor/README.md)) so that no Wayland protocol bindings or EGL bindings are built (ADR 0003 option D, route 2). The maintainer approved that route on 2026-12-13 ([issue #10](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072), gate G4). See ADR 0003 for Windows gate evidence. Select verification alone does not close release gates. Native Wayland support is a later decision. Distributing a binary is blocked on every platform by the unresolved items in [NOTICE](../../NOTICE).
 - Pen pressure settings are shown switched off and disabled, with a "Not available in the prototype" tooltip. Tablet input is outside this implementation.
-- The prototype uses a standalone demonstration model. Production engine integration and Paint and Point Edit canvas operations are outside this implementation.
+- The prototype uses a standalone demonstration model. Production engine integration and Point Edit canvas operations are outside this implementation.
