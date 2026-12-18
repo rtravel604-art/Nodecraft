@@ -101,14 +101,17 @@ The properties panel shows the form for the active tool. Each tool's settings li
 | Eraser | Size | Slider + numeric | 1…400 px |
 | | Erasing mode | Dropdown | Whole stroke, Partial |
 | | Pen pressure → size | Checkbox | on/off |
-| Paint | Fill colour | Swatch | palette entry |
-| | Fill mode | Dropdown | Empty areas, Recolour, Both |
+| Paint | Fill colour, Fill opacity | Swatch and slider | RGB and alpha |
+| | Selection mode | Dropdown | Lasso, Rectangle, Polygonal Lasso |
+| | Paint mode | Dropdown | Paint, Repaint, Paint Unpainted |
 | | Gap tolerance | Dropdown | None, Small, Medium, Large |
 | Point Edit | Point selection | Segmented | Single, Add to selection |
 | | Curve type | Segmented | Smooth, Corner |
 | | Handle editing | Dropdown | Linked, Independent |
 
 The Select tool's position, rotation and scale fields show the current selection's values and are disabled with the reason "Nothing selected" when empty; edits become `transform_selection` commands.
+
+The [prototype Paint interaction](../prototypes/ui-shell/README.md#paint-on-the-prototype-canvas) operates on closed faces of one drawing. Polygonal Lasso reserves ordinary clicks for vertices and uses a modified click for direct filling. Area gestures require complete containment.
 
 The prototype uses a plain crosshair in idle region-selection areas and the default pointer over pickable strokes in Lasso and Rectangle, outside transform zones. All three selection modes show an outline around the painted bounds when a selection is idle. Hover inside for the move cursor, at an edge midpoint or corner to reveal one square resize handle and its cursor, or just outside a corner for the rotation cursor. The active resize handle stays visible during its drag. A region gesture shows its path or box as it progresses. Polygonal Lasso marks its starting point and snaps the preview to it when the path can close.
 

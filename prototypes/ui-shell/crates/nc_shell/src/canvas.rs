@@ -22,8 +22,10 @@ pub struct CanvasView {
     pub rotation: f32,
     fit_pending: bool,
     in_progress: Option<Vec<[f32; 2]>>,
+    pub(crate) space_held: bool,
     space_panned: bool,
     pub(crate) gesture: Option<crate::select::Gesture>,
+    pub(crate) paint: crate::paint::PaintInput,
 }
 
 impl Default for CanvasView {
@@ -34,8 +36,10 @@ impl Default for CanvasView {
             rotation: 0.0,
             fit_pending: true,
             in_progress: None,
+            space_held: false,
             space_panned: false,
             gesture: None,
+            paint: crate::paint::PaintInput::default(),
         }
     }
 }
@@ -59,6 +63,12 @@ impl CanvasView {
     /// Returns whether Space was used for panning since the last call, and resets it.
     pub fn take_space_pan(&mut self) -> bool {
         std::mem::take(&mut self.space_panned)
+    }
+
+    pub(crate) fn end_space_hold(&mut self) -> bool {
+        let held = std::mem::take(&mut self.space_held);
+        let panned = self.take_space_pan();
+        held && !panned
     }
 
     pub(crate) fn to_screen(&self, center: Pos2, p: [f32; 2]) -> Pos2 {
@@ -128,7 +138,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             }
         }
     }
-    let space = ui.input(|i| i.key_down(egui::Key::Space));
+    let space = ctx.canvas.space_held;
     let panning = resp.dragged_by(egui::PointerButton::Middle) || (space && resp.dragged_by(egui::PointerButton::Primary));
     if panning {
         ctx.canvas.pan += resp.drag_delta();
@@ -148,20 +158,22 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             )
         });
         let step = 24.0;
-        ui.input(|i| {
-            if i.key_down(egui::Key::ArrowLeft) {
-                ctx.canvas.pan.x += step;
-            }
-            if i.key_down(egui::Key::ArrowRight) {
-                ctx.canvas.pan.x -= step;
-            }
-            if i.key_down(egui::Key::ArrowUp) {
-                ctx.canvas.pan.y += step;
-            }
-            if i.key_down(egui::Key::ArrowDown) {
-                ctx.canvas.pan.y -= step;
-            }
-        });
+        if ctx.canvas.paint.keyboard.is_none() {
+            ui.input(|i| {
+                if i.key_down(egui::Key::ArrowLeft) {
+                    ctx.canvas.pan.x += step;
+                }
+                if i.key_down(egui::Key::ArrowRight) {
+                    ctx.canvas.pan.x -= step;
+                }
+                if i.key_down(egui::Key::ArrowUp) {
+                    ctx.canvas.pan.y += step;
+                }
+                if i.key_down(egui::Key::ArrowDown) {
+                    ctx.canvas.pan.y -= step;
+                }
+            });
+        }
     }
     if resp.clicked() {
         resp.request_focus();
@@ -170,6 +182,11 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     // --- Tool input -------------------------------------------------------
     if ctx.tools.active == ToolId::Select && !ctx.transport.playing {
         crate::select::input(ui, ctx, &resp, center, panning || space);
+    }
+    if ctx.tools.active == ToolId::Paint && !ctx.transport.playing {
+        crate::paint::input(ui, ctx, &resp, panning || space);
+    } else if ctx.canvas.paint.cancel() {
+        ctx.intents.push(Intent::Status(Msg::PaintCancelled));
     }
     let active = ctx.rows.active.and_then(|id| ctx.scene.layer(id));
     if (!panning && resp.dragged_by(egui::PointerButton::Primary) || resp.drag_started_by(egui::PointerButton::Primary) || resp.clicked())
@@ -208,7 +225,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                     }
                 }
             }
-            ToolId::Select => {}
+            ToolId::Select | ToolId::Paint => {}
             _ if resp.clicked() => ctx.intents.push(Intent::Status(Msg::StatusToolNotInPrototype)),
             _ => {}
         }
@@ -243,7 +260,38 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     painter.add(Shape::convex_polygon(cam.clone(), c(col.canvas_paper), Stroke::NONE));
 
     for layer in ctx.scene.layers().iter().rev().filter(|l| l.visible) {
-        if let Some(strokes) = layer.drawing_at(frame).and_then(|d| layer.drawings.get(&d)) {
+        if let Some(drawing) = layer.drawing_at(frame) {
+            for fill in layer.fills(drawing) {
+                if fill.rgba[3] == 0 {
+                    continue;
+                }
+                let preview = ctx.canvas.gesture.as_ref().and_then(|g| g.preview()).zip(ctx.scene.selection());
+                let mut transform = None;
+                if let Some((pose, selection)) = preview {
+                    let selected: std::collections::BTreeSet<_> = selection.targets().collect();
+                    let mut boundary = fill
+                        .face
+                        .boundary_strokes()
+                        .map(|id| selected.contains(&nc_ui_model::selection::Target(layer.id, drawing, id)));
+                    if boundary.clone().any(|active| active) {
+                        if !boundary.all(|active| active) {
+                            continue;
+                        }
+                        transform = Some((selection.pose, pose));
+                    }
+                }
+                let mut mesh = egui::Mesh::default();
+                for triangle in &fill.face.triangles {
+                    let Ok(base) = u32::try_from(mesh.vertices.len()) else { break };
+                    for &p in triangle {
+                        let p = transform.map_or(p, |(old, new)| old.map_to(new, p));
+                        mesh.colored_vertex(ctx.canvas.to_screen(center, p), rgba(fill.rgba));
+                    }
+                    mesh.add_triangle(base, base + 1, base + 2);
+                }
+                painter.add(Shape::mesh(mesh));
+            }
+            let Some(strokes) = layer.drawings.get(&drawing) else { continue };
             for s in strokes {
                 let preview = ctx.canvas.gesture.as_ref().and_then(|g| g.preview()).and_then(|pose| {
                     let d = layer.drawing_at(frame)?;
@@ -281,6 +329,9 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
 
     if ctx.tools.active == ToolId::Select && !ctx.transport.playing {
         crate::select::paint(ui, ctx, &painter, center, &resp);
+    }
+    if ctx.tools.active == ToolId::Paint && !ctx.transport.playing {
+        crate::paint::preview(ctx, &painter, &resp);
     }
     if ctx.tools.active == ToolId::Eraser
         && let Some(p) = resp.hover_pos()

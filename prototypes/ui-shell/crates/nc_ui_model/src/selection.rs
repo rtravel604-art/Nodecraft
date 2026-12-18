@@ -32,6 +32,14 @@ pub fn normalize_rotation(degrees: f32) -> f32 {
 }
 
 impl Pose {
+    pub fn map_to(self, target: Self, [x, y]: [f32; 2]) -> [f32; 2] {
+        let [cx, cy] = self.center;
+        let [u, v] = rotate([x - cx, y - cy], -self.degrees);
+        let [sx, sy] = self.percent;
+        let [fx, fy] = self.flipped;
+        target.map([u * if fx { -100.0 } else { 100.0 } / sx, v * if fy { -100.0 } else { 100.0 } / sy])
+    }
+
     pub fn valid(self) -> bool {
         self.center.iter().all(|v| v.is_finite())
             && (0.0..360.0).contains(&self.degrees)

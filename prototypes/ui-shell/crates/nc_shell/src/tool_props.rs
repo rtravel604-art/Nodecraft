@@ -95,6 +95,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     }
     ui.separator();
 
+    let compact_paint = ui.available_width() < ui.spacing().slider_width + theme.sizes.space_5 * 7.0;
     let s = &mut ctx.tools.settings;
     egui::Grid::new(("tool_props", d.key))
         .num_columns(2)
@@ -142,22 +143,65 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                 }
                 ToolId::Paint => {
                     let l = ui.label(t(Msg::FillColour)).id;
-                    ui.horizontal(|ui| colour_edit(ui, &mut s.paint.colour, l));
+                    if compact_paint {
+                        ui.end_row();
+                    }
+                    let [r, g, b, a] = s.paint.colour.0;
+                    let mut rgb = [r, g, b];
+                    ui.horizontal(|ui| {
+                        ui.color_edit_button_srgb(&mut rgb).labelled_by(l);
+                        let [r, g, b] = rgb;
+                        ui.label(RichText::new(format!("#{r:02X}{g:02X}{b:02X}")).monospace());
+                    });
+                    let [r, g, b] = rgb;
+                    s.paint.colour.0 = [r, g, b, a];
                     ui.end_row();
-                    let l = ui.label(t(Msg::FillMode)).id;
+                    let [r, g, b, a] = s.paint.colour.0;
+                    let mut alpha = a;
+                    let l = ui.label(t(Msg::PaintOpacity)).id;
+                    if compact_paint {
+                        ui.end_row();
+                    }
+                    if ui.add(egui::Slider::new(&mut alpha, 0..=255)).labelled_by(l).changed() {
+                        s.paint.colour.0 = [r, g, b, alpha];
+                    }
+                    ui.end_row();
+                    let l = ui.label(t(Msg::SelectionMode)).id;
+                    if compact_paint {
+                        ui.end_row();
+                    }
+                    choice(
+                        ui,
+                        "paint_selection",
+                        l,
+                        &mut s.paint.selection,
+                        &[
+                            (SelectionMode::Lasso, t(Msg::PaintFreehandLasso)),
+                            (SelectionMode::Rectangle, t(Msg::Rectangle)),
+                            (SelectionMode::PolygonalLasso, t(Msg::PolygonalLasso)),
+                        ],
+                    );
+                    ui.end_row();
+                    let l = ui.label(t(Msg::PaintMode)).id;
+                    if compact_paint {
+                        ui.end_row();
+                    }
                     choice(
                         ui,
                         "fill_mode",
                         l,
                         &mut s.paint.mode,
                         &[
-                            (FillMode::Empty, t(Msg::FillEmpty)),
-                            (FillMode::Recolour, t(Msg::FillRecolour)),
-                            (FillMode::Both, t(Msg::FillBoth)),
+                            (FillMode::Both, t(Msg::ToolPaint)),
+                            (FillMode::Recolour, t(Msg::PaintRecolour)),
+                            (FillMode::Empty, t(Msg::PaintEmpty)),
                         ],
                     );
                     ui.end_row();
                     let l = ui.label(t(Msg::GapTolerance)).id;
+                    if compact_paint {
+                        ui.end_row();
+                    }
                     choice(
                         ui,
                         "gap_tolerance",
@@ -203,10 +247,46 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                 }
             }
         });
+    if ctx.tools.active == ToolId::Paint {
+        let mode = ctx.tools.settings.paint.selection;
+        let hint = match mode {
+            SelectionMode::Lasso => Msg::PaintLassoHint,
+            SelectionMode::Rectangle => Msg::PaintRectangleHint,
+            SelectionMode::PolygonalLasso => Msg::PaintPolygonHint,
+        };
+        ui.add(egui::Label::new(t(hint)).wrap());
+        if ui
+            .button(t(Msg::PaintKeyboardTarget))
+            .on_hover_text(t(Msg::PaintKeyboardHint))
+            .clicked()
+        {
+            ctx.canvas.paint.focus_requested = true;
+            // The canvas may already have drawn in this dock pass. Schedule
+            // the focus handoff even if the window receives no further input.
+            ui.ctx().request_repaint();
+        }
+        ctx.canvas.paint.finish_control = None;
+        if mode == SelectionMode::PolygonalLasso {
+            let finish = ui.add_enabled(ctx.canvas.paint.has_polygon(), egui::Button::new(t(Msg::PaintFinishPolygon)));
+            ctx.canvas.paint.finish_control = Some((finish.id, finish.rect));
+            if finish.clicked() {
+                ctx.canvas.paint.finish_requested = true;
+                ui.ctx().request_repaint();
+            }
+        }
+        if ui.button(t(Msg::PaintCancelGesture)).clicked() && ctx.canvas.paint.cancel() {
+            ctx.intents.push(crate::app::Intent::Status(Msg::PaintCancelled));
+        }
+        ui.add(egui::Label::new(t(Msg::PaintGapHint)).wrap());
+        crate::paint::gap_properties(ui, ctx);
+    }
     ui.add_space(theme.sizes.space_5);
-    ui.label(
-        RichText::new(t(Msg::PrototypeSettingsNote))
-            .small()
-            .color(c(theme.colors.text_muted)),
+    ui.add(
+        egui::Label::new(
+            RichText::new(t(Msg::PrototypeSettingsNote))
+                .small()
+                .color(c(theme.colors.text_muted)),
+        )
+        .wrap(),
     );
 }

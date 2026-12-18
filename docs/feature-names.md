@@ -8,6 +8,14 @@ Common descriptive and technical terms may be used in accordance with [AGENTS.md
 
 Record new or changed names as dated entries, including the chosen name, reason, relevant sources, checks performed, findings and decision, in accordance with AGENTS.md. Mark unperformed checks as unverified. Unclear names should not ship without a documented decision. Naming checks do not constitute legal trademark clearance.
 
+### 2026-12-15 · Prototype Paint (issue #18)
+
+The prototype retains Paint, Lasso, Rectangle, Polygonal Lasso, Gap Tolerance, and the four existing level names. Paint Mode shows Paint, Repaint and Paint Unpainted. Internal Both, Recolour and Empty values remain stable.
+
+The [Harmony 25 legal notices](https://docs.toonboom.com/help/harmony-25/premium/about/legal.html) and [drawing tool table](https://docs.toonboom.com/help/harmony-25/advanced/drawing/about-drawing-tool.html) were consulted through public excerpts on 2026-12-15. Repaint and Paint Unpainted also appear in the table. [Adobe](https://helpx.adobe.com/photoshop/desktop/make-selections/freehand-selections/draw-straight-edged-segments-of-a-selection-border.html), [Photopea](https://www.photopea.com/learn/creating-selections) and [GIMP](https://docs.gimp.org/3.0/fi/gimp-tool-free-select.html) document polygon selection. [Clip Studio Paint](https://help.clip-studio.com/en-us/manual_en/330_selection/Selection_area.htm) and Photopea document lasso and rectangle selection. [Krita](https://docs.krita.org/en/reference_manual/tools/fill.html) documents gap closure with different wording.
+
+Same-use evidence for the exact paint and tolerance labels remains incomplete. USPTO, EUIPO/TMview and WIPO result checks remain unverified. The registry entry pages did not provide usable results at Gate A. These are descriptive experimental labels pending the remaining checks.
+
 ### 2026-12-12: Point Edit (tool label)
 
 - **Chosen name:** "Point Edit" for the tool that edits curve points and handles. Internal ID `tool.contour_edit`; "contour" kept as a hidden search alias.

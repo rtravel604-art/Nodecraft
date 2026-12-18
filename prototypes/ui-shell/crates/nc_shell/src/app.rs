@@ -4,7 +4,7 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, RichText, Ui};
 use egui_dock::{DockArea, TabViewer};
 use nc_theme::{Theme, ThemeKind};
 use nc_ui_model::i18n::{Lang, Msg};
-use nc_ui_model::scene::{DrawingId, LayerId, PrototypeScene, SceneCommand, SceneError, Stroke};
+use nc_ui_model::scene::{DrawingId, LayerId, Outcome, PrototypeScene, SceneCommand, SceneError, Stroke};
 use nc_ui_model::timeline::{RowsView, Transport};
 use nc_ui_model::tools::{ToolId, ToolState, tool_for_shortcut};
 use nc_ui_model::workspace::{PanelId, WorkspaceKind};
@@ -206,6 +206,7 @@ pub struct ShellApp {
     save_dialog: Option<String>,
     about_open: bool,
     status: Msg,
+    paint_counts: Outcome,
     layer_counter: u32,
     applied_theme: Option<ThemeKind>,
     /// Space surfaces registered by the panels in the previous frame.
@@ -235,6 +236,7 @@ impl ShellApp {
             save_dialog: None,
             about_open: false,
             status: Msg::StatusReady,
+            paint_counts: Outcome::default(),
             layer_counter: 3,
             applied_theme: None,
             space_surfaces: Vec::new(),
@@ -259,13 +261,39 @@ impl ShellApp {
         self.rows.active.and_then(|id| self.scene.index_of(id))
     }
 
-    fn report(&mut self, result: Result<nc_ui_model::scene::Outcome, SceneError>, ok: Msg) {
+    fn report(&mut self, result: Result<Outcome, SceneError>, ok: Msg) {
         self.status = match result {
+            Ok(out) if out.painted + out.repainted > 0 => {
+                self.paint_counts = out;
+                if out.painted > 0 { Msg::PaintFilled } else { Msg::PaintRepainted }
+            }
+            Ok(out) if out.cleared_fills > 0 => Msg::PaintCleared,
             Ok(_) => ok,
             Err(SceneError::LastLayer) => Msg::StatusCannotDeleteLast,
             Err(SceneError::EmptyName) => Msg::StatusEmptyName,
             Err(SceneError::LayerLocked) => Msg::StatusLayerLocked,
             Err(SceneError::InvalidStroke) => Msg::StatusInvalidStroke,
+            Err(SceneError::PaintBatchUnchanged(out)) => {
+                self.paint_counts = out;
+                Msg::PaintBatchUnchanged
+            }
+            Err(SceneError::Paint(error)) => match error {
+                nc_ui_model::paint::PaintError::InvalidGeometry => Msg::PaintInvalidGeometry,
+                nc_ui_model::paint::PaintError::Complexity => Msg::PaintComplexity,
+                nc_ui_model::paint::PaintError::Exterior => Msg::PaintExterior,
+                nc_ui_model::paint::PaintError::OpenBoundary => Msg::PaintOpen,
+                nc_ui_model::paint::PaintError::ExcessiveGap => Msg::PaintWideGap,
+                nc_ui_model::paint::PaintError::GapBeyondMaximum => Msg::PaintGapBeyondMaximum,
+                nc_ui_model::paint::PaintError::BlockedGap => Msg::PaintBlockedGap,
+                nc_ui_model::paint::PaintError::AmbiguousGap => Msg::PaintAmbiguousGap,
+                nc_ui_model::paint::PaintError::OnBoundary => Msg::PaintOnBoundary,
+                nc_ui_model::paint::PaintError::NoEnclosedRegion => Msg::PaintNoRegion,
+                nc_ui_model::paint::PaintError::AlreadyPainted => Msg::PaintAlreadyPainted,
+                nc_ui_model::paint::PaintError::Unpainted => Msg::PaintUnpaintedRegion,
+                nc_ui_model::paint::PaintError::SameColour => Msg::PaintSameColour,
+                nc_ui_model::paint::PaintError::Hidden => Msg::StatusLayerHidden,
+                nc_ui_model::paint::PaintError::MissingDrawing => Msg::PaintMissingDrawing,
+            },
             Err(_) => self.status,
         };
     }
@@ -274,6 +302,9 @@ impl ShellApp {
         let prev_index = self.active_index();
         if intent.interrupts_select_drag() {
             self.canvas.gesture = None;
+            if !matches!(&intent, Intent::Scene(SceneCommand::Paint(_))) && self.canvas.paint.cancel() {
+                self.status = Msg::PaintCancelled;
+            }
         }
         match intent {
             Intent::Pick(frame, targets) => {
@@ -283,6 +314,15 @@ impl ShellApp {
                 }
             }
             Intent::Scene(cmd) => {
+                if let SceneCommand::Paint(command) = &cmd
+                    && (self.tools.active != ToolId::Paint
+                        || self.transport.playing
+                        || self.transport.frame != command.frame
+                        || self.rows.active != Some(command.layer))
+                {
+                    self.status = Msg::PaintCancelled;
+                    return;
+                }
                 if let SceneCommand::TransformSelection { frame, .. } = &cmd
                     && (*frame != self.transport.frame || self.tools.active != ToolId::Select || self.transport.playing)
                 {
@@ -398,6 +438,7 @@ impl ShellApp {
         // any panel or dialog is drawn, so taking them here would undo the
         // scene, or switch workspace behind a dialog, while the user types.
         if ctx.text_edit_focused() {
+            self.canvas.end_space_hold();
             return;
         }
         let cmd = Modifiers::COMMAND;
@@ -436,20 +477,35 @@ impl ShellApp {
         let focused = ctx.memory(|m| m.focused());
         let space_for_playback = focused.is_none_or(|id| self.space_surfaces.contains(&id));
         ctx.input_mut(|i| {
-            let released = i
-                .events
-                .iter()
-                .any(|e| matches!(e, egui::Event::Key { key: Key::Space, pressed: false, modifiers, .. } if modifiers.is_none()));
-            if space_for_playback {
-                // Toggle on release, and only if Space was not held as the
-                // canvas pan modifier. The press is consumed so the canvas or
-                // grid does not also treat it as a click.
-                let _ = i.consume_key(Modifiers::NONE, Key::Space);
-                if released && !self.canvas.take_space_pan() {
-                    self.transport.toggle_play();
+            if !space_for_playback || !i.focused {
+                self.canvas.end_space_hold();
+            }
+            for event in &i.events {
+                match event {
+                    egui::Event::WindowFocused(false) => {
+                        self.canvas.end_space_hold();
+                    }
+                    egui::Event::Key {
+                        key: Key::Space,
+                        pressed,
+                        repeat: false,
+                        modifiers,
+                        ..
+                    } => {
+                        if *pressed {
+                            // Windows owns Alt+Space and may take the release
+                            // during system-menu sizing without changing focus.
+                            self.canvas.space_held = space_for_playback && i.focused && modifiers.is_none();
+                        } else if self.canvas.end_space_hold() && space_for_playback && i.focused && modifiers.is_none() {
+                            self.transport.toggle_play();
+                        }
+                    }
+                    _ => {}
                 }
-            } else if released {
-                let _ = self.canvas.take_space_pan();
+            }
+            if space_for_playback {
+                // The canvas and grid share Space with playback.
+                let _ = i.consume_key(Modifiers::NONE, Key::Space);
             }
             if i.consume_key(Modifiers::NONE, Key::Comma) {
                 self.transport.step(-1, frames);
@@ -633,9 +689,8 @@ impl ShellApp {
 
     fn status_bar(&self, ui: &mut Ui) {
         let col = &self.theme.colors;
-        ui.horizontal(|ui| {
-            let status = self.t(self.status);
-            let feedback = ui.label(status);
+        ui.horizontal_wrapped(|ui| {
+            let feedback = ui.label(self.status_text());
             ui.ctx()
                 .accesskit_node_builder(feedback.id, |node| node.set_live(egui::accesskit::Live::Polite));
             ui.separator();
@@ -654,10 +709,39 @@ impl ShellApp {
                 ui.separator();
                 ui.label(RichText::new(format!("{}: {}", self.t(Msg::PanelLayers), l.name)).color(c(col.text_muted)));
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(self.t(Msg::PrototypeNotice)).small().color(c(col.text_muted)));
-            });
+            let notice = egui::WidgetText::from(RichText::new(self.t(Msg::PrototypeNotice)).small().color(c(col.text_muted)));
+            let notice = notice.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small);
+            // The full notice remains in About when the status strip has
+            // insufficient room. Give the live feedback the available width.
+            if notice.size().x <= ui.available_rect_before_wrap().width() {
+                ui.label(notice);
+            }
         });
+    }
+
+    fn status_text(&self) -> String {
+        if !matches!(self.status, Msg::PaintFilled | Msg::PaintRepainted | Msg::PaintBatchUnchanged) {
+            return self.t(self.status).to_owned();
+        }
+        let counts = self.paint_counts;
+        let mut parts = [
+            (counts.painted, Msg::PaintFilledOne, Msg::PaintFilled),
+            (counts.repainted, Msg::PaintRepaintedOne, Msg::PaintRepainted),
+            (counts.unchanged, Msg::PaintUnchangedOne, Msg::PaintUnchanged),
+            (counts.mode_skipped, Msg::PaintModeSkippedOne, Msg::PaintModeSkipped),
+            (counts.painted_with_gaps, Msg::PaintGapAssistedOne, Msg::PaintGapAssisted),
+        ]
+        .into_iter()
+        .filter(|(count, _, _)| *count > 0)
+        .map(|(count, one, many)| {
+            let msg = if count == 1 { one } else { many };
+            msg.text_with(self.lang, &[("count", &count.to_string())])
+        })
+        .collect::<Vec<_>>();
+        if self.status == Msg::PaintBatchUnchanged {
+            parts.insert(0, self.t(self.status).to_owned());
+        }
+        parts.join(" · ")
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
@@ -842,7 +926,7 @@ fn demo_scene() -> (PrototypeScene, Option<LayerId>) {
             .collect();
         let sun: Vec<[f32; 2]> = (0..=32)
             .map(|i| {
-                let a = i as f32 / 32.0 * std::f32::consts::TAU;
+                let a = if i == 32 { 0.0 } else { i as f32 / 32.0 * std::f32::consts::TAU };
                 [620.0 + 70.0 * a.cos(), -300.0 + 70.0 * a.sin()]
             })
             .collect();
@@ -873,7 +957,7 @@ fn demo_scene() -> (PrototypeScene, Option<LayerId>) {
             let squash = if y > 230.0 { 0.75 } else { 1.0 };
             let pts: Vec<[f32; 2]> = (0..=36)
                 .map(|i| {
-                    let a = i as f32 / 36.0 * std::f32::consts::TAU;
+                    let a = if i == 36 { 0.0 } else { i as f32 / 36.0 * std::f32::consts::TAU };
                     [x + 60.0 / squash * a.cos(), y - 60.0 + 60.0 * squash * a.sin()]
                 })
                 .collect();
@@ -1873,14 +1957,547 @@ mod tests {
         let mut app = ShellApp::new(&ctx, options());
         app.tools.active = ToolId::Paint;
         // The list is reached by the name of its visible label.
-        let _ = tab_to(&mut app, &ctx, Msg::FillMode.text(Lang::En));
+        let _ = tab_to(&mut app, &ctx, Msg::PaintMode.text(Lang::En));
         press(&ctx, &mut app, Key::Enter);
-        let _ = tab_to(&mut app, &ctx, Msg::FillRecolour.text(Lang::En));
+        let _ = tab_to(&mut app, &ctx, Msg::PaintRecolour.text(Lang::En));
         press(&ctx, &mut app, Key::Enter);
         assert_eq!(app.tools.settings.paint.mode, nc_ui_model::tools::FillMode::Recolour);
         let full = frame(&ctx, &mut app, input());
         let open_lists = frame_nodes(&full).iter().filter(|(role, _)| *role == egui::Role::ListBox).count();
         assert_eq!(open_lists, 0, "choosing an option must close the list");
+    }
+
+    #[test]
+    fn paint_keyboard_entry_uses_the_new_canvas_when_the_window_resizes() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        let before = canvas_rect(&mut app, &ctx);
+        app.canvas.paint.focus_requested = true;
+        let mut resized = input();
+        resized.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1250., 840.)));
+        let _ = frame(&ctx, &mut app, resized.clone());
+        let full = frame(&ctx, &mut app, resized);
+        let target = app.canvas.paint.keyboard.unwrap();
+        assert_ne!(target, before.center());
+        assert!(focused_label(&full).is_some_and(|name| name.starts_with("Drawing canvas")));
+        assert!(!app.scene.can_undo());
+    }
+
+    #[test]
+    fn a_system_menu_space_without_key_up_cannot_block_paint_after_resize() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        let before = canvas_rect(&mut app, &ctx);
+        let mut system_menu = input();
+        let mut space = key(Key::Space, true);
+        if let egui::Event::Key { modifiers, .. } = &mut space {
+            *modifiers = Modifiers::ALT;
+        }
+        system_menu.events = vec![egui::Event::ModifiersChanged(Modifiers::ALT), space];
+        let _ = frame(&ctx, &mut app, system_menu);
+
+        let resized = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1250., 840.))),
+            ..input()
+        };
+        let mut returned = resized();
+        returned.events.push(egui::Event::ModifiersChanged(Modifiers::NONE));
+        let _ = frame(&ctx, &mut app, returned);
+        assert!(ctx.input(|i| i.key_down(Key::Space)), "exercise the stale toolkit key state");
+        app.canvas.paint.focus_requested = true;
+        let full = frame(&ctx, &mut app, resized());
+        let target = app.canvas.paint.keyboard.expect("keyboard targeting must still start");
+        assert_ne!(target, before.center());
+        assert!(focused_label(&full).is_some_and(|name| name.starts_with("Drawing canvas")));
+        assert!(!app.scene.can_undo());
+        assert!(!app.transport.playing);
+
+        let mut arrow = resized();
+        arrow.events = vec![key(Key::ArrowRight, true), key(Key::ArrowRight, false)];
+        let _ = frame(&ctx, &mut app, arrow);
+        assert!(app.canvas.paint.keyboard.is_some_and(|new| new.x > target.x && new.y == target.y));
+        let mut escape = resized();
+        escape.events = vec![key(Key::Escape, true), key(Key::Escape, false)];
+        let _ = frame(&ctx, &mut app, escape);
+        assert!(app.canvas.paint.keyboard.is_none());
+        assert!(!app.scene.can_undo());
+    }
+
+    #[test]
+    fn paint_canvas_click_and_keyboard_target_apply_under_the_rotated_view() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        let layer = app.rows.active.unwrap();
+        app.scene.demo_expose(
+            layer,
+            0..1,
+            DrawingId(21),
+            vec![Stroke {
+                points: vec![[-35., -35.], [35., -35.], [35., 35.], [-35., 35.], [-35., -35.]],
+                width: 2.0,
+                rgba: [0, 0, 0, 255],
+            }],
+        );
+        let rect = canvas_rect(&mut app, &ctx);
+        app.canvas.rotation = 0.63;
+        let point = app.canvas.to_screen(rect.center(), [8., -12.]);
+        click(&ctx, &mut app, point);
+        assert_eq!(app.scene.layer(layer).unwrap().fills(DrawingId(21)).len(), 1);
+        assert!(app.scene.undo());
+        let _ = tab_to(&mut app, &ctx, Msg::PaintKeyboardTarget.text(Lang::En));
+        press(&ctx, &mut app, Key::Enter);
+        let _ = frame(&ctx, &mut app, input());
+        assert!(app.canvas.paint.keyboard.is_some());
+        press(&ctx, &mut app, Key::Enter);
+        assert_eq!(app.scene.layer(layer).unwrap().fills(DrawingId(21)).len(), 1);
+    }
+
+    #[test]
+    fn paint_rectangle_drag_encloses_the_same_face_in_all_directions() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        app.tools.settings.paint.selection = nc_ui_model::tools::SelectionMode::Rectangle;
+        let layer = app.rows.active.unwrap();
+        app.scene.demo_expose(
+            layer,
+            0..1,
+            DrawingId(22),
+            vec![Stroke {
+                points: vec![[-30., -30.], [30., -30.], [30., 30.], [-30., 30.], [-30., -30.]],
+                width: 2.0,
+                rgba: [0, 0, 0, 255],
+            }],
+        );
+        let center = canvas_rect(&mut app, &ctx).center();
+        for delta in [
+            egui::vec2(25., 25.),
+            egui::vec2(25., -25.),
+            egui::vec2(-25., 25.),
+            egui::vec2(-25., -25.),
+        ] {
+            drag(&ctx, &mut app, center + delta, center - delta);
+            assert_eq!(app.scene.layer(layer).unwrap().fills(DrawingId(22)).len(), 1);
+            assert!(app.scene.undo());
+        }
+    }
+
+    #[test]
+    fn polygon_paint_does_not_apply_until_closure_and_escape_abandons_vertices() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        app.tools.settings.paint.selection = nc_ui_model::tools::SelectionMode::PolygonalLasso;
+        let layer = app.rows.active.unwrap();
+        app.scene.demo_expose(
+            layer,
+            0..1,
+            DrawingId(23),
+            vec![Stroke {
+                points: vec![[-20., -20.], [20., -20.], [20., 20.], [-20., 20.], [-20., -20.]],
+                width: 2.0,
+                rgba: [0, 0, 0, 255],
+            }],
+        );
+        let center = canvas_rect(&mut app, &ctx).center();
+        let vertices = [
+            egui::vec2(-32., -32.),
+            egui::vec2(32., -32.),
+            egui::vec2(32., 32.),
+            egui::vec2(-32., 32.),
+        ];
+        app.scene.clear_history();
+        for v in vertices {
+            click(&ctx, &mut app, center + v);
+        }
+        assert!(!app.scene.can_undo());
+        press(&ctx, &mut app, Key::Escape);
+        assert!(!app.canvas.paint.can_finish());
+        assert!(!app.scene.can_undo());
+        for v in vertices {
+            click(&ctx, &mut app, center + v);
+        }
+        assert!(app.canvas.paint.can_finish());
+        click(&ctx, &mut app, center + vertices[0]);
+        assert_eq!(app.scene.layer(layer).unwrap().fills(DrawingId(23)).len(), 1);
+    }
+
+    #[test]
+    fn polygon_enter_shortcuts_use_press_modifiers_after_same_frame_release() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        app.tools.settings.paint.selection = nc_ui_model::tools::SelectionMode::PolygonalLasso;
+        let layer = app.rows.active.unwrap();
+        let drawing = DrawingId(31);
+        app.scene.demo_expose(
+            layer,
+            0..1,
+            drawing,
+            vec![Stroke {
+                points: vec![[-20., -20.], [20., -20.], [20., 20.], [-20., 20.], [-20., -20.]],
+                width: 2.0,
+                rgba: [0, 0, 0, 255],
+            }],
+        );
+        let center = canvas_rect(&mut app, &ctx).center();
+        app.canvas.paint.focus_requested = true;
+        let _ = frame(&ctx, &mut app, input());
+
+        let chord = |modifiers| {
+            let mut press = key(Key::Enter, true);
+            if let egui::Event::Key { modifiers: at_press, .. } = &mut press {
+                *at_press = modifiers;
+            }
+            let mut raw = input();
+            raw.events = vec![
+                egui::Event::ModifiersChanged(modifiers),
+                press,
+                key(Key::Enter, false),
+                egui::Event::ModifiersChanged(Modifiers::NONE),
+            ];
+            raw
+        };
+        let _ = frame(&ctx, &mut app, chord(Modifiers::SHIFT));
+        assert_eq!(
+            app.scene.layer(layer).unwrap().fills(drawing).len(),
+            1,
+            "Shift+Enter must fill directly"
+        );
+        assert!(!app.canvas.paint.has_polygon());
+        assert!(app.scene.undo());
+
+        for offset in [
+            egui::vec2(-32., -32.),
+            egui::vec2(32., -32.),
+            egui::vec2(32., 32.),
+            egui::vec2(-32., 32.),
+        ] {
+            click(&ctx, &mut app, center + offset);
+        }
+        assert!(app.canvas.paint.can_finish());
+        let _ = frame(&ctx, &mut app, chord(Modifiers::COMMAND));
+        assert_eq!(
+            app.scene.layer(layer).unwrap().fills(drawing).len(),
+            1,
+            "Ctrl+Enter must finish the polygon"
+        );
+        assert!(!app.canvas.paint.has_polygon());
+    }
+
+    #[test]
+    fn polygon_finish_survives_pointer_departure_and_commits_once() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        app.tools.settings.paint.selection = nc_ui_model::tools::SelectionMode::PolygonalLasso;
+        let layer = app.rows.active.unwrap();
+        let drawing = DrawingId(30);
+        app.scene.demo_expose(
+            layer,
+            0..1,
+            drawing,
+            vec![Stroke {
+                points: vec![[-10., -10.], [10., -10.], [10., 10.], [-10., 10.], [-10., -10.]],
+                width: 2.0,
+                rgba: [0, 0, 0, 255],
+            }],
+        );
+        let center = canvas_rect(&mut app, &ctx).center();
+        app.scene.clear_history();
+        for offset in [egui::vec2(-45., -35.), egui::vec2(45., -35.), egui::vec2(0., 55.)] {
+            click(&ctx, &mut app, center + offset);
+        }
+        assert!(app.canvas.paint.can_finish());
+        let mut departure = input();
+        departure.events.push(egui::Event::PointerGone);
+        let _ = frame(&ctx, &mut app, departure);
+        let full = frame(&ctx, &mut app, input());
+        let tree = full.platform_output.accesskit_update.unwrap();
+        let bounds = tree
+            .nodes
+            .iter()
+            .find_map(|(_, node)| {
+                (accessible_name(&tree, node) == Msg::PaintFinishPolygon.text(Lang::En))
+                    .then(|| node.bounds())
+                    .flatten()
+            })
+            .unwrap();
+        click(
+            &ctx,
+            &mut app,
+            egui::pos2(bounds.x0.midpoint(bounds.x1) as f32, bounds.y0.midpoint(bounds.y1) as f32),
+        );
+        let _ = frame(&ctx, &mut app, input());
+        assert_eq!(app.scene.layer(layer).unwrap().fills(drawing).len(), 1);
+        assert!(app.scene.undo());
+        assert!(!app.scene.can_undo());
+        assert!(app.scene.layer(layer).unwrap().fills(drawing).is_empty());
+        assert!(app.scene.redo());
+        assert_eq!(app.scene.layer(layer).unwrap().fills(drawing).len(), 1);
+    }
+
+    #[test]
+    fn incomplete_and_crossed_polygons_report_invalid_without_history() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        app.tools.settings.paint.selection = nc_ui_model::tools::SelectionMode::PolygonalLasso;
+        let center = canvas_rect(&mut app, &ctx).center();
+        app.scene.clear_history();
+        for points in [
+            vec![egui::vec2(-45., -35.), egui::vec2(45., -35.)],
+            vec![
+                egui::vec2(-45., -35.),
+                egui::vec2(45., 25.),
+                egui::vec2(-35., 30.),
+                egui::vec2(42., -39.),
+            ],
+        ] {
+            for &offset in &points {
+                click(&ctx, &mut app, center + offset);
+            }
+            click(&ctx, &mut app, center + points[0]);
+            assert_eq!(app.status, Msg::PaintInvalidGeometry);
+            assert!(!app.scene.can_undo());
+            press(&ctx, &mut app, Key::Escape);
+            assert!(!app.canvas.paint.has_polygon());
+            assert!(!app.scene.can_undo());
+        }
+    }
+
+    #[test]
+    fn paint_polygon_hint_wraps_within_default_and_narrow_tool_properties() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        app.tools.settings.paint.selection = nc_ui_model::tools::SelectionMode::PolygonalLasso;
+        let hint = Msg::PaintPolygonHint.text(Lang::En);
+        for width in [1600., 960.] {
+            let snapshot = || egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 750.))),
+                ..input()
+            };
+            let _ = frame(&ctx, &mut app, snapshot());
+            let full = frame(&ctx, &mut app, snapshot());
+            let (shape, clip) = full
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(shape) if shape.galley.text() == hint => Some((shape, clipped.clip_rect)),
+                    _ => None,
+                })
+                .unwrap();
+            assert!(shape.galley.rows.len() > 1, "the hint needs multiple rows at width {width}");
+            assert!(
+                shape.pos.x + shape.galley.size().x <= clip.right() + 1.,
+                "the hint must fit its clip rect"
+            );
+        }
+    }
+
+    #[test]
+    fn long_paint_status_and_prototype_notice_fit_without_overlapping() {
+        let ctx = ctx_with_fonts();
+        ctx.enable_accesskit();
+        let mut app = ShellApp::new(&ctx, options());
+        app.report(
+            Ok(Outcome {
+                painted: 1,
+                repainted: 30,
+                unchanged: 120,
+                mode_skipped: 105,
+                ..Outcome::default()
+            }),
+            Msg::StatusReady,
+        );
+        let status = app.status_text();
+        assert_eq!(
+            status,
+            "1 region filled · 30 regions repainted · 120 regions unchanged · 105 regions skipped by mode"
+        );
+        for width in [1800., 1280., 960., 640., 480.] {
+            let raw = || egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 600.))),
+                ..input()
+            };
+            let _ = frame(&ctx, &mut app, raw());
+            let full = frame(&ctx, &mut app, raw());
+            let mut text_rects = Vec::new();
+            for clipped in &full.shapes {
+                if let egui::Shape::Text(shape) = &clipped.shape
+                    && [status.as_str(), app.t(Msg::PrototypeNotice)].contains(&shape.galley.text())
+                {
+                    let bounds = egui::Rect::from_min_size(shape.pos, shape.galley.size());
+                    assert!(
+                        clipped.clip_rect.expand(1.).contains_rect(bounds),
+                        "{width}: {bounds:?} outside {:?}",
+                        clipped.clip_rect
+                    );
+                    text_rects.push(bounds);
+                }
+            }
+            assert!(!text_rects.is_empty(), "{width}: status is missing");
+            if width == 1800. {
+                assert_eq!(text_rects.len(), 2, "the notice fits a wide status strip");
+            }
+            if let [status, notice] = text_rects.as_slice() {
+                assert!(!status.intersects(*notice), "{width}: status overlaps notice");
+            }
+            let update = full.platform_output.accesskit_update.as_ref().unwrap();
+            assert!(
+                update
+                    .nodes
+                    .iter()
+                    .any(|(_, n)| n.label().or(n.value()) == Some(&status) && n.live() == Some(egui::accesskit::Live::Polite))
+            );
+        }
+    }
+
+    #[test]
+    fn batched_freehand_samples_keep_a_concave_cutout_and_report_gap_assistance() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        app.tools.settings.paint.gap = nc_ui_model::tools::GapTolerance::Small;
+        let layer = app.rows.active.unwrap();
+        let drawing = DrawingId(32);
+        let outline = |points| Stroke {
+            points,
+            width: 2.,
+            rgba: [0, 0, 0, 255],
+        };
+        app.scene.demo_expose(
+            layer,
+            0..1,
+            drawing,
+            vec![
+                outline(vec![[-68., -10.], [-50., -10.], [-50., 10.], [-70., 10.], [-70., -10.]]),
+                outline(vec![[30., -10.], [50., -10.], [50., 10.], [30., 10.], [30., -10.]]),
+            ],
+        );
+        let center = canvas_rect(&mut app, &ctx).center();
+        app.canvas.paint.focus_requested = true;
+        let _ = frame(&ctx, &mut app, input());
+        assert!(app.canvas.paint.keyboard.is_some());
+        let path = [
+            [-90., -50.],
+            [70., -50.],
+            [70., -25.],
+            [0., -25.],
+            [0., 25.],
+            [70., 25.],
+            [70., 50.],
+            [-90., 50.],
+        ]
+        .map(|point| app.canvas.to_screen(center, point));
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let mut first = input();
+        first.events = vec![egui::Event::PointerMoved(path[0]), button(path[0], true)];
+        let _ = frame(&ctx, &mut app, first);
+        let mut drag = input();
+        drag.events = path[1..4].iter().copied().map(egui::Event::PointerMoved).collect();
+        let preview = frame(&ctx, &mut app, drag);
+        assert!(app.canvas.paint.keyboard.is_none(), "a pointer drag takes over keyboard targeting");
+        assert!(
+            preview
+                .shapes
+                .iter()
+                .any(|clipped| { matches!(&clipped.shape, egui::Shape::Path(trace) if !trace.closed && trace.points == path[..4]) }),
+            "the preview must follow the traced vertices"
+        );
+        assert!(
+            !preview.shapes.iter().any(|clipped| {
+                matches!(&clipped.shape, egui::Shape::LineSegment { points: [start, end], .. }
+                    if *start == path[3] || *end == path[3])
+            }),
+            "the pointer end must not have a closing line during the drag"
+        );
+        assert!(!app.scene.can_undo());
+        let mut release = input();
+        release.events = path[4..].iter().copied().map(egui::Event::PointerMoved).collect();
+        release.events.push(button(path[7], false));
+        let _ = frame(&ctx, &mut app, release);
+        let fills = app.scene.layer(layer).unwrap().fills(drawing);
+        assert_eq!(fills.len(), 1, "the closed face inside the lasso's cutout must remain empty");
+        assert_eq!(fills[0].face.gap_bridges().len(), 1, "the open face should be bridged");
+        assert!(app.status_text().contains("Used gap tolerance in 1 region"));
+        assert!(app.scene.undo());
+        assert!(app.scene.layer(layer).unwrap().fills(drawing).is_empty());
+    }
+
+    #[test]
+    fn freehand_paint_commits_on_release_and_renders_one_alpha_mesh_under_the_outline() {
+        let ctx = ctx_with_fonts();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::Paint);
+        let rgba = [190, 60, 15, 120];
+        app.tools.settings.paint.colour.0 = rgba;
+        let layer = app.rows.active.unwrap();
+        let drawing = DrawingId(24);
+        app.scene.demo_expose(
+            layer,
+            0..1,
+            drawing,
+            vec![Stroke {
+                points: vec![[-20., -20.], [20., -20.], [20., 20.], [-20., 20.], [-20., -20.]],
+                width: 2.0,
+                rgba: [0, 0, 0, 255],
+            }],
+        );
+        let canvas = canvas_rect(&mut app, &ctx);
+        let center = canvas.center();
+        let start = center + egui::vec2(-37., -37.);
+        let button = |p, pressed| egui::Event::PointerButton {
+            pos: p,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let mut event = input();
+        event.events = vec![egui::Event::PointerMoved(start), button(start, true)];
+        let _ = frame(&ctx, &mut app, event);
+        let positions = [egui::vec2(37., -37.), egui::vec2(37., 37.), egui::vec2(-37., 37.)];
+        for p in positions {
+            let mut event = input();
+            event.events = vec![egui::Event::PointerMoved(center + p)];
+            let _ = frame(&ctx, &mut app, event);
+        }
+        assert!(app.scene.layer(layer).unwrap().fills(drawing).is_empty());
+        let mut release = input();
+        release.events = vec![button(center + positions[2], false)];
+        let _ = frame(&ctx, &mut app, release);
+        let rendered = frame(&ctx, &mut app, input());
+        let fill = egui::Color32::from_rgba_unmultiplied(190, 60, 15, 120);
+        let shapes: Vec<_> = rendered
+            .shapes
+            .iter()
+            .filter(|s| s.clip_rect.intersects(canvas))
+            .map(|s| &s.shape)
+            .collect();
+        let meshes: Vec<_> = shapes
+            .iter()
+            .enumerate()
+            .filter(
+                |(_, s)| matches!(s, egui::Shape::Mesh(mesh) if !mesh.vertices.is_empty() && mesh.vertices.iter().all(|v| v.color == fill)),
+            )
+            .collect();
+        assert_eq!(meshes.len(), 1);
+        assert!(
+            shapes
+                .iter()
+                .skip(meshes[0].0 + 1)
+                .any(|s| matches!(s, egui::Shape::Path(path) if path.points.len() == 5))
+        );
+        assert_eq!(app.scene.layer(layer).unwrap().fills(drawing)[0].rgba, rgba);
     }
 
     /// Regression: the eraser panel offered "Partial" erasing, but the canvas

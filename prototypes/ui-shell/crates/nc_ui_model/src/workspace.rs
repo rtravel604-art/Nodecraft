@@ -196,7 +196,7 @@ impl Layout {
 }
 
 /// Default share of the main toolbar (height) and tool strip (width).
-pub const TOOLBAR_SHARE: f32 = 0.075;
+pub const TOOLBAR_SHARE: f32 = 0.115;
 pub const TOOL_STRIP_SHARE: f32 = 0.032;
 
 /// Built-in workspaces.
@@ -255,7 +255,7 @@ impl WorkspaceKind {
         match self {
             WorkspaceKind::Drawing => Layout::split(
                 Column,
-                0.68,
+                0.72,
                 Layout::split(Row, 0.78, Layout::tabs(&[Canvas]), Layout::tabs(&[ToolProps])),
                 bottom,
             ),

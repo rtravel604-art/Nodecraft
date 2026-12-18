@@ -19,6 +19,11 @@ Record other governance origins, applicable licence and notice obligations, revi
 
 ## Research and independent implementation
 
+The [prototype Paint record](docs/notes/prototype-paint.md) documents the written behavior requirements and independently authored geometry used for issue #18.
+The maintainer explicitly approved the gap tolerance amendment recorded there. The local-closure and rejection-feedback regressions use original synthetic Rust geometry. The remediation introduces no external source, artwork or dependency.
+The region-isolation regressions use independently reported synthetic contours and distant parallel strokes, with additional original cases for stored fill ownership and competing side contacts. The three adjacent Pencil corrections and their shell tests are scoped to a separate follow-up.
+The architectural regression matrix extends those original fixtures with distant polylines and crossing grids from the independent Paint-only review, and adds sampled gestures and complete multi-fill transforms. The geometry is generated in Rust. The change adds no fixtures from external files or dependencies.
+
 Use only sources permitted by AGENTS.md and the [Craft clean-room standard](https://github.com/storytold/craft-contrib/blob/main/standards/clean-room.md). Public-source-only research and implementation may share a session. An agent operating a proprietary reference app must only write behaviour specifications; a separate implementer must not operate that app or inspect its installation. Private captures remain subject to AGENTS.md section 2.9. Proprietary output measurements require the applicable merged ADR before work begins.
 
 Cite relevant public sources directly in the documentation, specifications or architectural decision records where they are used. Describe reference application behaviour in independently written language. A separate centralized public research register is not required.

@@ -2,6 +2,8 @@
 
 Drawing, brush engine, colour, timing, rigging, effects and compositing.
 
+The [Paint prototype](../prototypes/ui-shell/README.md#paint-on-the-prototype-canvas) puts bounded region fills into synthetic drawings. The production inventory below is unchanged.
+
 Master overview: [parity.md](parity.md).
 
 ## Method and maintenance

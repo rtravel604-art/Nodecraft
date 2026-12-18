@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod i18n;
+pub mod paint;
 pub mod scene;
 pub mod selection;
 pub mod timeline;

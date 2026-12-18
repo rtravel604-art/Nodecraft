@@ -125,24 +125,36 @@ pub struct EraserSettings {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum FillMode {
-    #[default]
     Empty,
     Recolour,
+    #[default]
     Both,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum GapTolerance {
-    None,
     #[default]
+    None,
     Small,
     Medium,
     Large,
 }
 
+impl GapTolerance {
+    pub fn scene_limit(self) -> f64 {
+        match self {
+            Self::None => 0.0,
+            Self::Small => 12.0,
+            Self::Medium => 18.0,
+            Self::Large => 24.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaintSettings {
     pub colour: Rgba,
+    pub selection: SelectionMode,
     pub mode: FillMode,
     pub gap: GapTolerance,
 }
@@ -208,8 +220,9 @@ impl Default for ToolSettings {
             },
             paint: PaintSettings {
                 colour: Rgba([0xF2, 0xB1, 0x4C, 0xFF]),
-                mode: FillMode::Empty,
-                gap: GapTolerance::Small,
+                selection: SelectionMode::Lasso,
+                mode: FillMode::Both,
+                gap: GapTolerance::None,
             },
             point_edit: PointEditSettings::default(),
         }
