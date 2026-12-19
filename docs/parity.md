@@ -2,6 +2,8 @@
 
 The [experimental Paint tool](../prototypes/ui-shell/README.md#paint-on-the-prototype-canvas) is tracked by issue #18. Native Paint verification remains pending. Production status and F-007 stay open.
 
+The [experimental Point Edit tool](../prototypes/ui-shell/README.md#point-edit-on-the-prototype-canvas) is tracked by issue #17. It edits the synthetic prototype scene only. Native Windows verification remains pending. Bezier point editing stays Missing for the production application and F-005 stays open. Prototype interface coverage: GUI Unverified (automated shell tests only, no native confirmation), CLI Unsupported, AI agent or automation Unsupported.
+
 Nodecraft is an independent 2D animation project. Harmony 25 Premium is the behavioural reference; Nodecraft is not affiliated with or endorsed by its publisher.
 
 ## Method and maintenance

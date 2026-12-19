@@ -93,6 +93,21 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             ui.add(egui::Label::new(t(hint)).wrap());
         }
     }
+    if ctx.tools.active == ToolId::ContourEdit {
+        let mode = &mut ctx.tools.settings.point_edit.mode;
+        let before = *mode;
+        ui.label(t(Msg::SelectionMode));
+        ui.horizontal_wrapped(|ui| {
+            for (value, label) in [(SelectionMode::Lasso, Msg::Lasso), (SelectionMode::Rectangle, Msg::Rectangle)] {
+                ui.selectable_value(mode, value, t(label));
+            }
+        });
+        if before != *mode {
+            ctx.canvas.points.cancel_drag();
+        }
+        ui.add(egui::Label::new(t(crate::point_edit::mode_hint(*mode))).wrap());
+        ui.add(egui::Label::new(t(Msg::PointEditHint)).wrap());
+    }
     ui.separator();
 
     let compact_paint = ui.available_width() < ui.spacing().slider_width + theme.sizes.space_5 * 7.0;
@@ -243,6 +258,9 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                             (HandleMode::Independent, t(Msg::HandleIndependent)),
                         ],
                     );
+                    ui.end_row();
+                    let l = ui.label(t(Msg::Smoothing)).id;
+                    ui.add(egui::Slider::new(&mut s.point_edit.smoothing, 0.0..=100.0)).labelled_by(l);
                     ui.end_row();
                 }
             }

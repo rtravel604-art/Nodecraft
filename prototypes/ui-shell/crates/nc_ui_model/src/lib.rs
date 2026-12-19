@@ -9,6 +9,7 @@
 
 pub mod i18n;
 pub mod paint;
+pub mod path;
 pub mod scene;
 pub mod selection;
 pub mod timeline;
