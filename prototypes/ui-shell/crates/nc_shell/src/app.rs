@@ -3131,6 +3131,167 @@ mod tests {
         assert_eq!(stroke_of(&app, sun).points.len(), 33);
     }
 
+    /// Screen centre of the first accessible node with `role` whose name starts with `name`.
+    fn control(ctx: &egui::Context, app: &mut ShellApp, role: egui::Role, name: &str) -> egui::Pos2 {
+        let tree = frame(ctx, app, input()).platform_output.accesskit_update.expect("tree");
+        let b = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == role && accessible_name(&tree, n).starts_with(name))
+            .and_then(|(_, n)| n.bounds())
+            .unwrap_or_else(|| panic!("no {role:?} named {name}"));
+        egui::pos2(b.x0.midpoint(b.x1) as f32, b.y0.midpoint(b.y1) as f32)
+    }
+
+    fn type_into(ctx: &egui::Context, app: &mut ShellApp, name: &str, text: &str) {
+        // Reach the field from the keyboard, as a keyboard user would.
+        let _ = tab_to(app, ctx, name);
+        assert!(ctx.text_edit_focused(), "{name} takes focus");
+        let mut all = key(Key::A, true);
+        if let egui::Event::Key { modifiers, .. } = &mut all {
+            *modifiers = Modifiers::COMMAND;
+        }
+        let mut i = input();
+        i.events = vec![all, egui::Event::Text(text.into())];
+        let _ = frame(ctx, app, i);
+        press(ctx, app, Key::Enter);
+    }
+
+    #[test]
+    fn point_edit_steps_through_points_and_edits_them_from_fields() {
+        let ctx = ctx_with_fonts();
+        ctx.enable_accesskit();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::ContourEdit);
+        let center = canvas_rect(&mut app, &ctx).center();
+        look_at(&mut app, [0.0, 252.0]);
+        let ground = ground_line(&app);
+        let mid = app.canvas.to_screen(center, [0.0, 252.0]);
+        click(&ctx, &mut app, mid);
+        let selected = |app: &ShellApp| app.canvas.points.selected().iter().copied().collect::<Vec<_>>();
+
+        let next = control(&ctx, &mut app, egui::Role::Button, "Next point");
+        click(&ctx, &mut app, next);
+        assert_eq!(selected(&app), [(ground, 0)]);
+        let previous = control(&ctx, &mut app, egui::Role::Button, "Previous point");
+        click(&ctx, &mut app, previous);
+        assert_eq!(selected(&app), [(ground, 1)], "stepping wraps around the line");
+        assert!(!app.scene.can_undo());
+
+        type_into(&ctx, &mut app, "Point Y (px)", "300");
+        let node = |app: &ShellApp| stroke_of(app, ground).path.expect("path").nodes[1];
+        assert_eq!(node(&app).anchor, [900.0, 300.0]);
+        assert_eq!(undo_depth(&mut app), 1);
+
+        type_into(&ctx, &mut app, "Outgoing handle X (px)", "abc");
+        assert_eq!(app.status, Msg::PointEditInvalidValue);
+        assert_eq!(undo_depth(&mut app), 1, "an invalid number changes nothing");
+
+        type_into(&ctx, &mut app, "Incoming handle X (px)", "850");
+        assert_eq!(node(&app).handle_in, [850.0, 300.0]);
+        assert_eq!(node(&app).handle_out, [900.0, 300.0], "a missing opposite handle stays missing");
+        assert_eq!(undo_depth(&mut app), 2);
+        assert_eq!(selected(&app), [(ground, 1)]);
+    }
+
+    /// Role, accessible name, disabled, value and live setting.
+    type A11yNode = (egui::Role, String, bool, Option<String>, Option<egui::accesskit::Live>);
+
+    #[test]
+    fn point_edit_controls_expose_names_states_values_and_announcements() {
+        let ctx = ctx_with_fonts();
+        ctx.enable_accesskit();
+        let mut app = ShellApp::new(&ctx, options());
+        app.tools.activate(ToolId::ContourEdit);
+        let center = canvas_rect(&mut app, &ctx).center();
+        look_at(&mut app, [0.0, 252.0]);
+        let buttons = [
+            "Smooth strokes",
+            "Add points",
+            "Apply curve type",
+            "Delete points",
+            "Previous point",
+            "Next point",
+        ];
+        let fields = [
+            "Point X (px)",
+            "Point Y (px)",
+            "Incoming handle X (px)",
+            "Incoming handle Y (px)",
+            "Outgoing handle X (px)",
+            "Outgoing handle Y (px)",
+        ];
+        // (role, name, disabled, value, live)
+        let tree = |app: &mut ShellApp| {
+            let update = frame(&ctx, app, input()).platform_output.accesskit_update.expect("tree");
+            update
+                .nodes
+                .iter()
+                .map(|(_, n)| {
+                    (
+                        n.role(),
+                        accessible_name(&update, n),
+                        n.is_disabled(),
+                        n.value().map(str::to_owned),
+                        n.live(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let find = |nodes: &[A11yNode], role, name: &str| {
+            nodes
+                .iter()
+                .find(|n| n.0 == role && n.1 == name)
+                .cloned()
+                .unwrap_or_else(|| panic!("no {role:?} named {name}"))
+        };
+
+        let idle = tree(&mut app);
+        for name in buttons {
+            assert!(find(&idle, egui::Role::Button, name).2, "{name} is offered with nothing shown");
+        }
+        for name in fields {
+            assert!(find(&idle, egui::Role::TextInput, name).2, "{name} is editable with no point");
+        }
+        for name in ["Lasso", "Rectangle"] {
+            assert!(
+                idle.iter().any(|n| n.1 == name || n.3.as_deref() == Some(name)),
+                "{name} mode is announced"
+            );
+        }
+        // Labels carry their text as the node value.
+        let summary = idle
+            .iter()
+            .find(|n| n.0 == egui::Role::Label && n.3.as_deref() == Some("Selected points 0"))
+            .expect("summary");
+        assert_eq!(summary.4, Some(egui::accesskit::Live::Polite), "selection changes are announced");
+
+        let mid = app.canvas.to_screen(center, [0.0, 252.0]);
+        click(&ctx, &mut app, mid);
+        let next = control(&ctx, &mut app, egui::Role::Button, "Next point");
+        click(&ctx, &mut app, next);
+        let one = tree(&mut app);
+        for name in [
+            "Smooth strokes",
+            "Apply curve type",
+            "Delete points",
+            "Previous point",
+            "Next point",
+        ] {
+            assert!(!find(&one, egui::Role::Button, name).2, "{name} is available for one point");
+        }
+        assert!(find(&one, egui::Role::Button, "Add points").2, "Add points needs two neighbours");
+        assert_eq!(find(&one, egui::Role::TextInput, "Point X (px)").3.as_deref(), Some("-900"));
+        assert_eq!(find(&one, egui::Role::TextInput, "Point Y (px)").3.as_deref(), Some("252"));
+        assert!(fields.iter().all(|name| !find(&one, egui::Role::TextInput, name).2));
+        assert!(one.iter().any(|n| n.3.as_deref() == Some("Selected points 1")));
+        assert!(
+            one.iter().any(|n| n.0 == egui::Role::Canvas && n.1.ends_with("Selected points 1")),
+            "the canvas name carries the point count"
+        );
+        assert!(one.iter().any(|n| n.0 == egui::Role::CheckBox && n.1 == "Ground line · Stroke 1"));
+    }
+
     #[test]
     fn launch_options_reject_unknown_values() {
         let bad = [vec!["--theme", "neon"], vec!["--size", "big"], vec!["--frame"], vec!["--wat"]];

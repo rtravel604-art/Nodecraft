@@ -25,9 +25,15 @@ cargo run -p nc_shell --release --locked --target x86_64-pc-windows-msvc -- --to
 | Activation and selection | Toolbar and A. Click a line to show its points, click points with and without Shift and Ctrl and with Add to selection, Lasso and Rectangle, clearing with an empty click and Escape. |
 | Reshaping | Move one and several points, turn and lengthen handles in Linked and Independent modes and with Alt, bend a straight and a curved segment, double-click to add Smooth and Corner points, Add points, Apply curve type, Delete points down to an empty line, Smooth strokes at 0, 50 and 100 on the sun, the hills and a long Pencil line. |
 | View and history | Repeat in zoomed, panned and rotated views. Undo and Redo each step. Check hidden, locked, held and independent drawings, playback, frame changes, tool switches and Select transforms after point edits. Check a painted closed outline. |
-| Access | Arrow keys with and without Shift, Delete, Ctrl+A, Show points checkboxes and every button from the keyboard. Confirm focus, names and announcements in Windows UI Automation and record screen-reader behaviour. Check both themes. Inspect the accessibility tree whenever taking a verification screenshot. |
+| Access | Arrow keys with and without Shift, Delete, Ctrl+A, Show points checkboxes, Previous point and Next point, the six position fields (including invalid input and Escape) and every button from the keyboard. Confirm focus, names and announcements in Windows UI Automation and record screen-reader behaviour. Check both themes. Inspect the accessibility tree whenever taking a verification screenshot. |
 
 Record the candidate revision, Windows and assistive technology versions, actual observations and any unavailable checks. Keep raw logs and local reports out of Git.
+
+## Checks available without Windows
+
+- The workspace passes `cargo check` and `cargo clippy -D warnings` for `x86_64-pc-windows-msvc` on Linux. This only shows that it compiles for Windows; it does not run it.
+- An automated test inspects the AccessKit tree that egui hands to Windows UI Automation and Linux AT-SPI. The buttons, the six position fields, the selection modes and the Show points checkboxes have names that start with their visible labels. Buttons and fields are disabled when they have nothing to act on. The fields carry the selected point's coordinates as values. The selected-point count is a polite live region, and the canvas name includes it. This checks what the toolkit is given, not what Narrator or another screen reader says.
+- Another test reaches the position fields with Tab alone and edits a point and a handle, including invalid input.
 
 ## Linux check during development
 

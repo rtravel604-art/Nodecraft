@@ -707,6 +707,19 @@ pub fn properties(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             delete_points(ctx);
         }
     });
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(idle && shown, egui::Button::new(t(Msg::PointEditPrevious)))
+            .clicked()
+        {
+            step_point(ctx, -1);
+        }
+        if ui.add_enabled(idle && shown, egui::Button::new(t(Msg::PointEditNext))).clicked() {
+            step_point(ctx, 1);
+        }
+    });
+    point_fields(ui, ctx, idle);
+    ui.add(egui::Label::new(t(Msg::PointEditFieldsHint)).wrap());
     let summary = ui.label(format!("{} {}", t(Msg::PointsSelected), ctx.canvas.points.selected_count()));
     ui.ctx()
         .accesskit_node_builder(summary.id, |node| node.set_live(egui::accesskit::Live::Polite));
@@ -745,6 +758,122 @@ pub fn properties(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             state.selected.retain(|(t, _)| *t != key);
         }
     }
+}
+
+/// Selects the point after (or before) the last selected one, across the
+/// lines shown in front-to-back order, wrapping at the ends. With nothing
+/// selected it starts at the first (or last) point.
+pub fn step_point(ctx: &mut PanelCtx<'_>, direction: isize) {
+    let frame = ctx.transport.frame;
+    let state = &mut ctx.canvas.points;
+    let order: Vec<PointRef> = eligible(ctx.scene, frame)
+        .filter(|(k, _)| state.shown.contains(k))
+        .flat_map(|(k, s)| (0..node_count(s)).map(move |i| (k, i)))
+        .collect();
+    let Some(last) = order.len().checked_sub(1) else { return };
+    let next = match order.iter().rposition(|p| state.selected.contains(p)) {
+        Some(at) => (at as isize + direction).rem_euclid(order.len() as isize) as usize,
+        None if direction < 0 => last,
+        None => 0,
+    };
+    if let Some(&p) = order.get(next) {
+        state.selected = BTreeSet::from([p]);
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Field {
+    Anchor,
+    Handle(Side),
+}
+
+/// A text field that reports a committed edit: `Some(Ok)` for a finite
+/// number, `Some(Err)` for anything else. Enter or leaving the field commits;
+/// Escape discards the draft.
+fn number_field(ui: &mut egui::Ui, name: &str, value: Option<f32>, enabled: bool) -> Option<Result<f32, ()>> {
+    let label = ui.label(name);
+    let id = ui.make_persistent_id(("point_edit_field", name));
+    let display = value.map(|v| v.to_string()).unwrap_or_default();
+    let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| display.clone());
+    let response = ui
+        .add_enabled(
+            enabled,
+            egui::TextEdit::singleline(&mut buf)
+                .id(id)
+                .desired_width(ui.spacing().text_edit_width.min(100.)),
+        )
+        .labelled_by(label.id);
+    if response.has_focus() && buf != display {
+        ui.data_mut(|d| d.insert_temp(id, buf));
+        return None;
+    }
+    ui.data_mut(|d| d.remove::<String>(id));
+    (enabled && response.lost_focus() && buf != display && !ui.input(|i| i.key_pressed(Key::Escape)))
+        .then(|| buf.trim().parse::<f32>().ok().filter(|v| v.is_finite()).ok_or(()))
+}
+
+/// Position fields for the one selected point and its two handles.
+fn point_fields(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>, idle: bool) {
+    let lang = ctx.lang;
+    let t = |m: Msg| m.text(lang);
+    let frame = ctx.transport.frame;
+    let state = &ctx.canvas.points;
+    let one = if state.selected.len() == 1 {
+        state.selected.first().copied()
+    } else {
+        None
+    };
+    let node = one.and_then(|(target, i)| Some((target, i, *path_of(ctx.scene, frame, target)?.nodes.get(i)?)));
+    let enabled = idle && node.is_some();
+    let mut committed = None;
+    egui::Grid::new("point_edit_fields").num_columns(2).show(ui, |ui| {
+        for (field, part) in [
+            (Field::Anchor, Msg::PointEditPoint),
+            (Field::Handle(Side::In), Msg::PointEditHandleIn),
+            (Field::Handle(Side::Out), Msg::PointEditHandleOut),
+        ] {
+            for (axis, letter) in [(0, "X"), (1, "Y")] {
+                let value = node.and_then(|(_, _, n)| {
+                    let p = match field {
+                        Field::Anchor => n.anchor,
+                        Field::Handle(side) => n.handle(side),
+                    };
+                    p.get(axis).copied()
+                });
+                if let Some(result) = number_field(ui, &format!("{} {letter} (px)", t(part)), value, enabled) {
+                    committed = Some((field, axis, result));
+                }
+                ui.end_row();
+            }
+        }
+    });
+    let (Some((field, axis, result)), Some((target, i, n))) = (committed, node) else {
+        return;
+    };
+    let Ok(value) = result else {
+        ctx.intents.push(Intent::Status(Msg::PointEditInvalidValue));
+        return;
+    };
+    let Some(mut path) = path_of(ctx.scene, frame, target) else {
+        return;
+    };
+    match field {
+        Field::Anchor => {
+            let mut delta = [0.; 2];
+            if let (Some(d), Some(old)) = (delta.get_mut(axis), n.anchor.get(axis)) {
+                *d = value - old;
+            }
+            path.translate_nodes(&BTreeSet::from([i]), delta);
+        }
+        Field::Handle(side) => {
+            let mut h = n.handle(side);
+            if let Some(v) = h.get_mut(axis) {
+                *v = value;
+            }
+            path.set_handle(i, side, h, linked(&ctx.tools.settings.point_edit, Modifiers::NONE));
+        }
+    }
+    edit(ctx, BTreeMap::from([(target, Some(path))]));
 }
 
 /// Hint for the active selection mode.

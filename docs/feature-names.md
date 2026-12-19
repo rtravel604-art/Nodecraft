@@ -18,9 +18,22 @@ Same-use evidence for the exact paint and tolerance labels remains incomplete. U
 
 ### 2026-12-19 · Prototype Point Edit (issue #17)
 
-The prototype keeps Point Edit, Lasso, Rectangle, Point selection, Single, Add to selection, Curve type, Smooth, Corner, Handle editing, Linked, Independent and Smoothing. New labels: Smooth strokes, Add points, Apply curve type, Delete points, Show points and Selected points, with new hints and status text written for this change. They describe the actions in ordinary words and contain no product, company or feature brand. Internal IDs are the `Msg` variants and the `drawing.edit_paths` command name.
+The prototype keeps Point Edit, Lasso, Rectangle, Point selection, Single, Add to selection, Curve type, Smooth, Corner, Handle editing, Linked, Independent and Smoothing. New labels: Smooth strokes, Add points, Apply curve type, Delete points, Show points, Selected points, Previous point, Next point, and the field names Point, Incoming handle and Outgoing handle with X and Y. New hints and status text were written for this change. The labels describe the actions in ordinary words and contain no product, company or feature brand. Internal IDs are the `Msg` variants and the `drawing.edit_paths` command name.
 
-Vendor trademark lists, USPTO, EUIPO/TMview and WIPO checks and common-use examples were **not performed** for the new labels (unverified). These are descriptive experimental labels pending those checks.
+Common-use evidence, from web search results on 2026-12-19 (search excerpts; pages not opened in full):
+
+| Label | Evidence |
+|---|---|
+| Add points, Delete points | [Reallusion Cartoon Animator manual, Editing Path](https://manual.reallusion.com/Cartoon-Animator/Content/Resources/5.2/08-Animation/Path-Animation/Adding-Deleting-Anchor_Points.htm) has an Add Points button and deletes selected points. [Pixelmator Pro, Edit vector paths](https://support.apple.com/guide/pixelmator-pro/pix96f612bcc/mac) adds a point by double-clicking a segment and deletes selected points. [Microsoft Expression Design, Add or remove a point on a path](https://learn.microsoft.com/en-us/previous-versions/visualstudio/design-tools/expression-studio-2/cc294955(v=expression.10)) describes adding and removing points. |
+| Smooth strokes | [Autodesk Maya 2017, Simplify stroke path curves](https://help.autodesk.com/cloudhelp/2017/ENU/Maya/files/GUID-D9ABBC0B-8FDD-48DE-A968-D175F72DA26F.htm) describes removing excess points from painted strokes to smooth them. [Adobe Illustrator, Simplify paths](https://helpx.adobe.com/illustrator/using/simplify_paths.html) and [Adjust path smoothness](https://helpx.adobe.com/illustrator/desktop/draw-shapes-and-paths/modify-paths/adjust-path-smoothness.html) use smooth and simplify descriptively. The exact phrase was not found. |
+| Apply curve type | [Microsoft Expression Design, About corners versus curves](https://msdn.microsoft.com/en-us/library/cc294502.aspx), [Adobe Illustrator, Convert anchor points on a path](https://helpx.adobe.com/illustrator/desktop/draw-shapes-and-paths/modify-paths/convert-anchor-points-on-a-path.html) and [Corel Painter, Adjusting curvature](https://product.corel.com/help/Painter/540111155/Corel-Painter-en/Corel-Painter-Adjusting-curvature.html) describe converting points between smooth and corner. The exact phrase was not found. |
+| Show points, Previous point, Next point, Selected points, Incoming handle, Outgoing handle | No same-use examples were collected. These are plain descriptions of the control. |
+
+Vendor check: the vendor marks recorded on 2026-12-13 (Toon Boom, Harmony and its logo) are not used by any new label. The vendor's documentation site could not be reached from this environment on 2026-12-19, so its current legal notices were not re-read.
+
+Registry checks: USPTO, EUIPO/TMview and WIPO were **not performed**; this environment's network policy refused connections to all three on 2026-12-19 (unverified).
+
+Decision: keep the labels for the experimental shell. Evidence is incomplete for the phrases noted above. This is not trademark clearance.
 
 ### 2026-12-12: Point Edit (tool label)
 
