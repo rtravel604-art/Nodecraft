@@ -14,6 +14,7 @@ mod fonts;
 mod icons;
 mod layers;
 mod paint;
+mod point_edit;
 mod select;
 mod style;
 mod timeline;

@@ -1,4 +1,5 @@
 mod adversarial;
+mod point_edit;
 
 use nc_ui_model::paint::{PaintError, PaintTarget};
 use nc_ui_model::scene::{DrawingId, LayerId, Outcome, PaintCommand, PrototypeScene, SceneCommand, SceneError, Stroke};

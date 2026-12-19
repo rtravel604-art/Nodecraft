@@ -9,7 +9,7 @@ Design documents: [UI design](../../docs/ui-design.md), [workspace and docking](
 - Default Drawing workspace: menu bar, main toolbar (New, Open, Save, Undo, Redo, workspace selector), tool strip, canvas, tool properties, layers, timeline and status bar.
 - Docking for everything below the menu bar, including the main toolbar and tool strip: drag tabs to split, stack or float; resize with splitters; open and close panels from Window ▸ Panels; move a panel to an edge, to a floating window or into another panel's group from the keyboard with Window ▸ Move panel; save a custom workspace (built-in names are reserved); reset a workspace. Five built-in workspaces. Panels that a workspace requires have no close button.
 - Five tools (Select, Pencil, Eraser, Paint, Point Edit) with original code-drawn icons, tooltips, shortcuts (V, P, E, K, A) and visible active state. Tool properties follow the active tool and keep each tool's settings.
-- Canvas zoom, pan, rotation, camera frame and current frame. Select, Pencil, Eraser and Paint act on the prototype scene and leave locked or hidden layers untouched. Point Edit remains unavailable. The eraser removes whole strokes.
+- Canvas zoom, pan, rotation, camera frame and current frame. Select, Pencil, Eraser, Paint and Point Edit act on the prototype scene and leave locked or hidden layers untouched. The eraser removes whole strokes.
 - Layers and timeline share layer order, active row, row height and a scroll offset. Create, duplicate, rename (F2 or double-click), reorder, hide, lock and delete layers; every change is undoable.
 - Playback (Space when no control, the canvas or the timeline grid has focus; on a focused button Space activates the button; dragging with Space held pans the canvas without toggling playback), frame stepping (`,` and `.`), frame rate, timeline zoom and cell selection. Focus the grid to move with the arrows and extend a selection with Shift and the horizontal arrows. Playback never changes the scene.
 - Dark and light themes from tested design tokens, a visible focus ring, and accessible names, roles and states.
@@ -55,6 +55,26 @@ Press **K**, choose a fill colour and opacity, then click inside a closed region
 
 Gap Tolerance allows virtual connections up to 0, 12, 18 or 24 scene units. Boundaries use stroke centrelines and ambiguous connections fail safely. Fills render below the drawing's outlines and follow held exposures. A successful gesture is one undo step. A boundary edit can clear a fill as part of the same undo step. The [Paint record](../../docs/notes/prototype-paint.md) covers geometry limits and native Windows verification. Production F-007 remains open.
 
+## Point Edit on the prototype canvas
+
+Press **A**. Click a line to show its points. Square points are sharp, round points have curve handles, and selected points are drawn filled and ringed. Click a point to select it. Shift, or **Add to selection** in Tool properties, adds to the selection, and Ctrl toggles. Click empty canvas to clear. The topmost visible, unlocked, non-transparent line wins, as with Select.
+
+- **Move points:** drag a point. Every selected point moves together.
+- **Curve handles:** select a point to show its handles, then drag one to turn it or change its length. With **Linked** handle editing, the opposite handle turns to stay in line and keeps its own length, so the curve stays smooth through the point. **Independent** moves one handle only. Alt switches between the two for one drag.
+- **Bend a line:** drag the line between two points. The spot under the pointer follows it, and the points stay where they are.
+- **Add points:** double-click a line, or select neighbouring points and press **Add points** to add one halfway between each pair. With Curve type **Smooth** a new point keeps the line's shape. **Corner** adds a sharp point.
+- **Remove points:** press Delete or **Delete points**. A line that loses every point is removed.
+- **Apply curve type:** makes the selected points smooth (handles along the line through their neighbours) or sharp (handles removed).
+- **Smooth strokes:** simplifies every line that has a selected point, or every line shown when no point is selected. Points that **Smoothing** (0 to 100) makes redundant are removed and the rest become smooth points. Higher values remove more points.
+
+**Lasso** (default) selects the points inside a freehand outline. **Rectangle** selects the points inside a box. Both select from every visible, unlocked line on the current frame and work the same way as in Select, including Shift and Ctrl.
+
+With the canvas focused, the arrow keys move the selected points 1 scene pixel along the screen axes, or 10 with Shift. They pan the view only when no point is selected. Ctrl+A selects every point of the lines shown, or of every eligible line when none is shown. Escape cancels a drag or clears the points. The **Show points** checkboxes in Tool properties reach each line from the keyboard.
+
+A drag previews its result and changes the scene only on release. Each drag, key press, button or double-click is one undo step. Showing and selecting points is not recorded in history. Switching tools, changing frames, starting playback, hiding or locking a layer, or Undo drops points that are no longer editable.
+
+Points and handles are stored beside each line in the prototype scene. Lines that were never point-edited get one sharp point per drawn point, so a long Pencil line starts with many points; **Smooth strokes** reduces them. Curves are cubic and are drawn from 8 to 256 samples per segment, depending on length. Select transforms move points and handles with their line, and duplicated layers keep them. Reshaping a painted outline can clear its fill as part of the same undo step, as other boundary edits do. Line width, colour and opacity stay fixed. This implements [issue #17](https://github.com/rtravel604-art/Nodecraft/issues/17) in the synthetic prototype; the [Point Edit record](../../docs/notes/prototype-point-edit.md) lists its limits and the native Windows checklist. Production curve editing (F-005) remains open.
+
 ## Select on the prototype canvas
 
 Press **V**. In Lasso or Rectangle mode, click a stroke to replace the selection or click empty canvas to clear it. The topmost visible, unlocked stroke wins, with later strokes on a layer in front. Shift adds and Ctrl toggles. Fully transparent strokes are excluded. Use the checkboxes in Tool properties to reach overlapping strokes individually by keyboard, or Ctrl+A on the focused canvas to select all eligible strokes. Selection spans layers without changing the drawing layer.
@@ -98,4 +118,5 @@ The PR #20 manual checklist covers Select. It gives no separate Pencil or Eraser
 - Large layer counts and repeated workspace switching need native verification.
 - Built and run on Linux x86_64 (X11) and Windows x86_64. macOS remains unverified. Linux is built for X11 only: on a Wayland desktop the prototype runs through XWayland, which has not been tested, and desktops without XWayland cannot start it. Two egui crates are built from vendored copies with changed manifests ([`vendor/README.md`](vendor/README.md)) so that no Wayland protocol bindings or EGL bindings are built (ADR 0003 option D, route 2). The maintainer approved that route on 2026-12-13 ([issue #10](https://github.com/rtravel604-art/Nodecraft/issues/10#issuecomment-7669263072), gate G4). See ADR 0003 for Windows gate evidence. Select verification alone does not close release gates. Native Wayland support is a later decision. Distributing a binary is blocked on every platform by the unresolved items in [NOTICE](../../NOTICE).
 - Pen pressure settings are shown switched off and disabled, with a "Not available in the prototype" tooltip. Tablet input is outside this implementation.
-- The prototype uses a standalone demonstration model. Production engine integration and Point Edit canvas operations are outside this implementation.
+- The prototype uses a standalone demonstration model. Production engine integration and production curve editing are outside this implementation.
+- Point Edit has no native Windows verification yet, no numeric point fields, and no keyboard way to pick a single point or handle on a shown line; the keyboard can select all points of a line, move, delete, add and smooth them. Points cannot be joined or split into separate lines, and tablet input is not used.

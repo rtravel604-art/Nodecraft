@@ -180,11 +180,28 @@ pub enum HandleMode {
     Independent,
 }
 
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PointEditSettings {
+    /// Lasso or Rectangle; Point Edit has no polygonal outline.
+    pub mode: SelectionMode,
     pub selection: PointSelection,
+    /// The kind of point that Add points creates and Apply curve type sets.
     pub curve: CurveType,
     pub handles: HandleMode,
+    /// How strongly Smooth strokes simplifies, from 0 to 100.
+    pub smoothing: f32,
+}
+
+impl Default for PointEditSettings {
+    fn default() -> Self {
+        Self {
+            mode: SelectionMode::Lasso,
+            selection: PointSelection::default(),
+            curve: CurveType::default(),
+            handles: HandleMode::default(),
+            smoothing: 50.0,
+        }
+    }
 }
 
 /// Every tool's settings, held independently so switching tools never

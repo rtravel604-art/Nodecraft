@@ -16,6 +16,12 @@ The [Harmony 25 legal notices](https://docs.toonboom.com/help/harmony-25/premium
 
 Same-use evidence for the exact paint and tolerance labels remains incomplete. USPTO, EUIPO/TMview and WIPO result checks remain unverified. The registry entry pages did not provide usable results at Gate A. These are descriptive experimental labels pending the remaining checks.
 
+### 2026-12-19 · Prototype Point Edit (issue #17)
+
+The prototype keeps Point Edit, Lasso, Rectangle, Point selection, Single, Add to selection, Curve type, Smooth, Corner, Handle editing, Linked, Independent and Smoothing. New labels: Smooth strokes, Add points, Apply curve type, Delete points, Show points and Selected points, with new hints and status text written for this change. They describe the actions in ordinary words and contain no product, company or feature brand. Internal IDs are the `Msg` variants and the `drawing.edit_paths` command name.
+
+Vendor trademark lists, USPTO, EUIPO/TMview and WIPO checks and common-use examples were **not performed** for the new labels (unverified). These are descriptive experimental labels pending those checks.
+
 ### 2026-12-12: Point Edit (tool label)
 
 - **Chosen name:** "Point Edit" for the tool that edits curve points and handles. Internal ID `tool.contour_edit`; "contour" kept as a hidden search alias.

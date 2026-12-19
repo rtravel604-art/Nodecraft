@@ -26,6 +26,7 @@ pub struct CanvasView {
     space_panned: bool,
     pub(crate) gesture: Option<crate::select::Gesture>,
     pub(crate) paint: crate::paint::PaintInput,
+    pub(crate) points: crate::point_edit::PointState,
 }
 
 impl Default for CanvasView {
@@ -40,6 +41,7 @@ impl Default for CanvasView {
             space_panned: false,
             gesture: None,
             paint: crate::paint::PaintInput::default(),
+            points: crate::point_edit::PointState::default(),
         }
     }
 }
@@ -158,7 +160,9 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             )
         });
         let step = 24.0;
-        if ctx.canvas.paint.keyboard.is_none() {
+        // With points selected, Point Edit uses the arrows to move them.
+        let nudging = ctx.tools.active == ToolId::ContourEdit && ctx.canvas.points.has_selection();
+        if ctx.canvas.paint.keyboard.is_none() && !nudging {
             ui.input(|i| {
                 if i.key_down(egui::Key::ArrowLeft) {
                     ctx.canvas.pan.x += step;
@@ -182,6 +186,9 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     // --- Tool input -------------------------------------------------------
     if ctx.tools.active == ToolId::Select && !ctx.transport.playing {
         crate::select::input(ui, ctx, &resp, center, panning || space);
+    }
+    if ctx.tools.active == ToolId::ContourEdit && !ctx.transport.playing {
+        crate::point_edit::input(ui, ctx, &resp, center, panning || space);
     }
     if ctx.tools.active == ToolId::Paint && !ctx.transport.playing {
         crate::paint::input(ui, ctx, &resp, panning || space);
@@ -225,7 +232,7 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                     }
                 }
             }
-            ToolId::Select | ToolId::Paint => {}
+            ToolId::Select | ToolId::Paint | ToolId::ContourEdit => {}
             _ if resp.clicked() => ctx.intents.push(Intent::Status(Msg::StatusToolNotInPrototype)),
             _ => {}
         }
@@ -293,6 +300,12 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             }
             let Some(strokes) = layer.drawings.get(&drawing) else { continue };
             for s in strokes {
+                let target = nc_ui_model::selection::Target(layer.id, drawing, s.id);
+                let edited = ctx.canvas.points.preview(target);
+                if matches!(edited, Some(None)) {
+                    continue;
+                }
+                let edited = edited.flatten().map(nc_ui_model::path::Path::flatten);
                 let preview = ctx.canvas.gesture.as_ref().and_then(|g| g.preview()).and_then(|pose| {
                     let d = layer.drawing_at(frame)?;
                     ctx.scene
@@ -301,6 +314,8 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
                 });
                 let pts: Vec<_> = if let Some(points) = preview {
                     points.map(|p| ctx.canvas.to_screen(center, p)).collect()
+                } else if let Some(points) = edited {
+                    points.iter().map(|p| ctx.canvas.to_screen(center, *p)).collect()
                 } else {
                     s.points.iter().map(|p| ctx.canvas.to_screen(center, *p)).collect()
                 };
@@ -332,6 +347,9 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
     }
     if ctx.tools.active == ToolId::Paint && !ctx.transport.playing {
         crate::paint::preview(ctx, &painter, &resp);
+    }
+    if ctx.tools.active == ToolId::ContourEdit && !ctx.transport.playing {
+        crate::point_edit::paint(ui, ctx, &painter, center, &resp);
     }
     if ctx.tools.active == ToolId::Eraser
         && let Some(p) = resp.hover_pos()
@@ -403,6 +421,8 @@ pub fn ui(ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>) {
             ctx.t(Msg::SelectedStrokes),
             ctx.scene.selection().map_or(0, |s| s.targets().count())
         )
+    } else if ctx.tools.active == ToolId::ContourEdit {
+        format!("{name}, {} {}", ctx.t(Msg::PointsSelected), ctx.canvas.points.selected_count())
     } else {
         name
     };

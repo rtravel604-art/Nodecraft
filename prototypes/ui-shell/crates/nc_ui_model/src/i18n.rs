@@ -204,6 +204,18 @@ pub enum Msg {
     StatusLayoutRepaired,
     StatusWorkspaceSaved,
     StatusToolNotInPrototype,
+    PointEditHint,
+    PointEditLassoHint,
+    PointEditRectangleHint,
+    PointEditKeyboardHint,
+    PointsSelected,
+    PointEditShowPoints,
+    PointEditSmooth,
+    PointEditApplyCurve,
+    PointEditAddPoints,
+    PointEditDeletePoints,
+    PointEditSmoothHint,
+    PointEditAddHint,
     CanvasA11y,
     ResetView,
     FitCamera,
@@ -468,6 +480,22 @@ fn en(m: Msg) -> &'static str {
         StatusLayoutRepaired => "Workspace layout was repaired",
         StatusWorkspaceSaved => "Workspace saved",
         StatusToolNotInPrototype => "This tool does not edit the canvas in the prototype",
+        PointEditHint => {
+            "Click a line to show its points. Drag a point, a handle or the line between two points. Double-click a line to add a point there."
+        }
+        PointEditLassoHint => "Drag around points, then release to select them.",
+        PointEditRectangleHint => "Drag a box around points, then release to select them.",
+        PointEditKeyboardHint => {
+            "With the canvas focused, the arrow keys move selected points (Shift for 10 px), Delete removes them and Ctrl+A selects every point of the lines shown."
+        }
+        PointsSelected => "Selected points",
+        PointEditShowPoints => "Show points",
+        PointEditSmooth => "Smooth strokes",
+        PointEditApplyCurve => "Apply curve type",
+        PointEditAddPoints => "Add points",
+        PointEditDeletePoints => "Delete points",
+        PointEditSmoothHint => "Simplifies the lines with selected points, or every line shown, and removes points they no longer need.",
+        PointEditAddHint => "Adds a point halfway between each pair of neighbouring selected points.",
         CanvasA11y => "Drawing canvas",
         ResetView => "Reset view",
         FitCamera => "Fit camera frame",

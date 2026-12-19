@@ -7,6 +7,7 @@
 //! production document model and is never saved.
 
 use crate::paint::{self, PaintError, PaintTarget, RegionFill};
+use crate::path::{MAX_NODES, Path};
 use crate::selection::{Pose, Selection, Target};
 use crate::tools::{FillMode, GapTolerance};
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,6 +37,20 @@ pub struct StrokeId(u64);
 pub struct StoredStroke {
     pub id: StrokeId,
     pub stroke: Stroke,
+    /// Editable anchors and handles. When present, `stroke.points` is its
+    /// flattened polyline. Strokes that were never point-edited have none.
+    pub path: Option<Arc<Path>>,
+}
+
+impl StoredStroke {
+    /// The path that Point Edit starts from: the stored path, or one sharp
+    /// anchor per polyline point.
+    pub fn editable_path(&self) -> Path {
+        self.path
+            .as_deref()
+            .cloned()
+            .unwrap_or_else(|| Path::from_polyline(&self.stroke.points))
+    }
 }
 
 impl std::ops::Deref for StoredStroke {
@@ -199,6 +214,13 @@ pub enum SceneCommand {
         layer: LayerId,
         frame: usize,
         ids: BTreeSet<StrokeId>,
+    },
+    /// `drawing.edit_paths`: replace the anchors and handles of eligible
+    /// strokes at `frame`. `None` removes a stroke whose every anchor was
+    /// deleted. One command is one undo step.
+    EditPaths {
+        frame: usize,
+        edits: BTreeMap<Target, Option<Path>>,
     },
 }
 
@@ -465,7 +487,7 @@ impl PrototypeScene {
     fn store_stroke(&mut self, stroke: Stroke) -> Result<StoredStroke, SceneError> {
         let id = StrokeId(self.next_stroke);
         self.next_stroke = self.next_stroke.checked_add(1).ok_or(SceneError::InvalidStroke)?;
-        Ok(StoredStroke { id, stroke })
+        Ok(StoredStroke { id, stroke, path: None })
     }
 
     fn transform(&mut self, frame: usize, targets: BTreeSet<Target>, reference: u64, pose: Pose) -> Result<Outcome, SceneError> {
@@ -507,6 +529,7 @@ impl PrototypeScene {
                 .and_then(|v| v.iter_mut().find(|s| s.id == id))
                 .ok_or(SceneError::NothingToChange)?;
             stroke.stroke.points = points;
+            stroke.path = stroke.path.as_ref().map(|p| Arc::new(p.mapped(|q| old_pose.map_to(pose, q))));
         }
         let mut cleared_fills = 0;
         for ((layer, drawing), affected) in changed_drawings {
@@ -545,6 +568,7 @@ impl PrototypeScene {
                 reference,
                 pose,
             } => self.transform(frame, targets, reference, pose),
+            SceneCommand::EditPaths { frame, edits } => self.edit_paths(frame, edits),
             SceneCommand::CreateVectorLayer { name, above } => {
                 let name = valid_name(&name)?;
                 let at = match above {
@@ -589,7 +613,9 @@ impl PrototypeScene {
                 let mut remapped = BTreeMap::new();
                 for stroke in copy.drawings.values_mut().flatten() {
                     let old = stroke.id;
+                    let path = stroke.path.clone();
                     *stroke = self.store_stroke(stroke.stroke.clone())?;
+                    stroke.path = path;
                     remapped.insert(old, stroke.id);
                 }
                 for fill in copy.fills.values_mut().flatten() {
@@ -704,6 +730,62 @@ impl PrototypeScene {
                 })
             }
         }
+    }
+
+    fn edit_paths(&mut self, frame: usize, edits: BTreeMap<Target, Option<Path>>) -> Result<Outcome, SceneError> {
+        if frame >= self.frame_count {
+            return Err(SceneError::FrameOutOfRange);
+        }
+        let mut changed = false;
+        for (&target, path) in &edits {
+            let layer = self.layer(target.0).ok_or(SceneError::UnknownLayer)?;
+            if layer.locked {
+                return Err(SceneError::LayerLocked);
+            }
+            // Hidden, transparent or unexposed artwork is never edited.
+            let stroke = self.eligible_stroke(frame, target).ok_or(SceneError::NothingToChange)?;
+            match path {
+                Some(path) => {
+                    if path.nodes.is_empty() || path.nodes.len() > MAX_NODES || !path.is_finite() {
+                        return Err(SceneError::InvalidStroke);
+                    }
+                    changed |= stroke.editable_path() != *path;
+                }
+                None => changed = true,
+            }
+        }
+        if !changed {
+            return Err(SceneError::NothingToChange);
+        }
+        let mut changed_drawings = BTreeMap::<_, BTreeSet<_>>::new();
+        for (Target(layer, drawing, id), path) in edits {
+            let l = self.layer_mut(layer)?;
+            let strokes = l.drawings.get(&drawing).ok_or(SceneError::NothingToChange)?;
+            let old = strokes.iter().find(|s| s.id == id).ok_or(SceneError::NothingToChange)?;
+            let points = path.as_ref().map(Path::flatten);
+            let mut affected: BTreeSet<u64> = l.affected_fills(drawing, id, old.rgba, &old.points).collect();
+            if let Some(points) = &points {
+                affected.extend(l.affected_fills(drawing, id, old.rgba, points));
+            }
+            changed_drawings.entry((layer, drawing)).or_default().extend(affected);
+            let strokes = l.drawings.get_mut(&drawing).ok_or(SceneError::NothingToChange)?;
+            match (path, points) {
+                (Some(path), Some(points)) => {
+                    let stroke = strokes.iter_mut().find(|s| s.id == id).ok_or(SceneError::NothingToChange)?;
+                    stroke.stroke.points = points;
+                    stroke.path = Some(Arc::new(path));
+                }
+                _ => strokes.retain(|s| s.id != id),
+            }
+        }
+        let mut cleared_fills = 0;
+        for ((layer, drawing), affected) in changed_drawings {
+            cleared_fills += self.layer_mut(layer)?.revalidate_fills(drawing, &affected, |_| None)?;
+        }
+        Ok(Outcome {
+            cleared_fills,
+            ..Outcome::default()
+        })
     }
 
     /// Clears undo history (used after loading demonstration data).
