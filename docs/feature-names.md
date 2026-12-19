@@ -29,9 +29,9 @@ Common-use evidence, from web search results on 2026-12-19 (search excerpts; pag
 | Apply curve type | [Microsoft Expression Design, About corners versus curves](https://msdn.microsoft.com/en-us/library/cc294502.aspx), [Adobe Illustrator, Convert anchor points on a path](https://helpx.adobe.com/illustrator/desktop/draw-shapes-and-paths/modify-paths/convert-anchor-points-on-a-path.html) and [Corel Painter, Adjusting curvature](https://product.corel.com/help/Painter/540111155/Corel-Painter-en/Corel-Painter-Adjusting-curvature.html) describe converting points between smooth and corner. The exact phrase was not found. |
 | Show points, Previous point, Next point, Selected points, Incoming handle, Outgoing handle | No same-use examples were collected. These are plain descriptions of the control. |
 
-Vendor check: the vendor marks recorded on 2026-12-13 (Toon Boom, Harmony and its logo) are not used by any new label. The vendor's documentation site could not be reached from this environment on 2026-12-19, so its current legal notices were not re-read.
+Vendor check: the [Harmony 25 Premium legal notices](https://docs.toonboom.com/help/harmony-25/premium/about/legal.html), Trademarks (publication date 2026-03-26, read 2026-12-19), list Toon Boom as a registered trademark and Harmony and the Toon Boom logo as trademarks. No new label uses them.
 
-Registry checks: USPTO, EUIPO/TMview and WIPO were **not performed**; this environment's network policy refused connections to all three on 2026-12-19 (unverified).
+Registry checks: USPTO, EUIPO/TMview and WIPO were **not performed** (unverified). On 2026-12-19 the [USPTO search](https://tmsearch.uspto.gov/) loaded behind a browser bot-protection challenge, the [WIPO Global Brand Database](https://branddb.wipo.int/) served a captcha, and [TMview](https://www.tmdn.org/tmview/) served only a script shell. Each needs a person to search in a browser.
 
 Decision: keep the labels for the experimental shell. Evidence is incomplete for the phrases noted above. This is not trademark clearance.
 
